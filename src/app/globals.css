@@ -632,13 +632,6 @@ button:disabled {
 .contact-list a:hover {
   border-color: var(--green);
 }
-.auth-box {
-  max-width: 420px;
-  margin: 90px auto 120px;
-}
-.auth-box h1 {
-  font-size: 42px;
-}
 .field {
   display: flex;
   flex-direction: column;
@@ -658,69 +651,6 @@ button:disabled {
 .error {
   color: #a83a29;
   font-size: 13px;
-}
-.admin-layout {
-  display: grid;
-  grid-template-columns: 190px 1fr;
-  gap: 50px;
-  padding-top: 48px;
-}
-.admin-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.admin-nav button {
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 12px;
-  font-weight: 700;
-}
-.admin-nav button.active {
-  background: var(--lime);
-}
-.admin-panel {
-  min-width: 0;
-}
-.admin-panel h1 {
-  font-size: 34px;
-}
-.admin-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--line);
-  padding: 14px 0;
-}
-.admin-row strong {
-  display: block;
-}
-.admin-row small {
-  color: var(--muted);
-}
-.admin-row-actions {
-  display: flex;
-  gap: 7px;
-}
-.editor-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-.editor-actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin: 25px 0;
-}
-.form-check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 15px 0;
 }
 .notice {
   background: #ecf1e9;
@@ -832,21 +762,6 @@ button:disabled {
     border-left: 0;
     border-top: 1px solid var(--line);
     padding: 0 0 20px;
-  }
-  .admin-layout {
-    display: block;
-    padding-top: 25px;
-  }
-  .admin-nav {
-    flex-direction: row;
-    overflow: auto;
-    padding-bottom: 18px;
-  }
-  .admin-nav button {
-    white-space: nowrap;
-  }
-  .editor-grid {
-    grid-template-columns: 1fr;
   }
   .footer-inner {
     flex-wrap: wrap;

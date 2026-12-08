@@ -1,0 +1,20 @@
+# MongoDB for a single small server. Start: docker compose -f deploy/docker-compose.mongo.yml --env-file deploy/mongo.env up -d
+services:
+  mongo:
+    image: mongo:7
+    container_name: personal-archive-mongo
+    restart: unless-stopped
+    # Bound to localhost only. Never open 27017 in the cloud firewall.
+    ports:
+      - '127.0.0.1:27017:27017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER in deploy/mongo.env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in deploy/mongo.env}
+    # Keep the cache small so the website has room on a 2 GB machine.
+    command: ['--wiredTigerCacheSizeGB', '0.25']
+    volumes:
+      - mongo-data:/data/db
+      - /var/backups/personal-archive:/backup
+
+volumes:
+  mongo-data:

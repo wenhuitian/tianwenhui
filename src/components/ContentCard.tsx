@@ -3,12 +3,12 @@ import { ArrowUpRight } from 'lucide-react'
 import { copy, localize, type Locale } from '@/lib/i18n'
 import type { Entry, Project } from '@/lib/schema'
 
-export function EntryCard({ entry, locale, isPrivate = false }: { entry: Entry; locale: Locale; isPrivate?: boolean }) {
+export function EntryCard({ entry, locale }: { entry: Entry; locale: Locale }) {
   const t = copy[locale]
   return (
     <Link
       className="content-card"
-      href={`/${locale}/${isPrivate ? 'me' : 'journal'}/${entry.slug}`}
+      href={`/${locale}/journal/${entry.slug}`}
     >
       <div className="card-meta">
         <span className={`category-dot ${entry.kind}`} />

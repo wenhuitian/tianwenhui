@@ -6,3 +6,5 @@ coverage
 .env.*.local
 *.tsbuildinfo
 .DS_Store
+deploy/mongo.env
+.env*.bak*

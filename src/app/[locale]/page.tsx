@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { EntryCard, ProjectCard } from '@/components/ContentCard'
+import { ChapterProgress } from '@/components/ChapterProgress'
 import { HeroShowcase, type HeroActivity } from '@/components/HeroShowcase'
+import { IdeaHopper } from '@/components/IdeaHopper'
 import { copy, isLocale, localize } from '@/lib/i18n'
 import { publicData } from '@/lib/public'
 import { notFound } from 'next/navigation'
@@ -38,8 +40,12 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         noteCount={entries.length}
         fieldCount={new Set(entries.map(entry => entry.kind)).size}
       />
+      <ChapterProgress locale={locale} />
       {isUnavailable && <p className="notice">{t.loadError}</p>}
-      <section className="section home-shelf">
+      <section
+        id="home-shelf"
+        className="section home-shelf"
+      >
         <div className="shelf-column shelf-projects">
           <div className="section-heading">
             <div>
@@ -121,6 +127,13 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         </div>
       </section>
       <section
+        id="idea-hopper"
+        className="section home-idea-section"
+      >
+        <IdeaHopper locale={locale} />
+      </section>
+      <section
+        id="home-contact"
         className="section"
         style={{ borderBottom: 0 }}
       >

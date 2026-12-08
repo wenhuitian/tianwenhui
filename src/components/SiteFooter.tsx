@@ -1,6 +1,11 @@
 import Link from 'next/link'
 import { copy, type Locale } from '@/lib/i18n'
 
+// Filing numbers are read at build time; rebuild after setting them.
+const ICP_NUMBER = process.env.NEXT_PUBLIC_ICP_NUMBER?.trim()
+const PSB_NUMBER = process.env.NEXT_PUBLIC_PSB_NUMBER?.trim()
+const PSB_CODE = PSB_NUMBER?.match(/\d{6,}/)?.[0]
+
 export function SiteFooter({ locale }: { locale: Locale }) {
   const t = copy[locale]
   return (
@@ -8,13 +13,37 @@ export function SiteFooter({ locale }: { locale: Locale }) {
       <div className="footer-inner">
         <span>© {new Date().getFullYear()} PERSONAL ARCHIVE</span>
         <div>
-          <Link href={`/${locale}/me`}>{t.private}</Link>
-          <Link href={`/${locale}/admin`}>{t.admin}</Link>
+          <Link href={`/${locale}/about`}>{t.about}</Link>
+          <Link href={`/${locale}/contact`}>{t.contact}</Link>
         </div>
         <span>
           MADE WITH CURIOSITY <span aria-hidden="true">✳</span>
         </span>
       </div>
+      {(ICP_NUMBER || PSB_NUMBER) && (
+        <div className="footer-filings">
+          {ICP_NUMBER && (
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {ICP_NUMBER}
+            </a>
+          )}
+          {PSB_NUMBER && (
+            <a
+              href={
+                PSB_CODE ? `https://beian.mps.gov.cn/#/query/webSearch?code=${PSB_CODE}` : 'https://beian.mps.gov.cn/'
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {PSB_NUMBER}
+            </a>
+          )}
+        </div>
+      )}
     </footer>
   )
 }

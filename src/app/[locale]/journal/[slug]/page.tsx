@@ -5,6 +5,7 @@ import { EntryCard } from '@/components/ContentCard'
 import { Markdown } from '@/components/Markdown'
 import { getEntry, listEntries } from '@/lib/db'
 import { copy, isLocale, localize } from '@/lib/i18n'
+import { sectionPath } from '@/lib/sections'
 
 type Props = { params: Promise<{ locale: string; slug: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -48,7 +49,7 @@ export default async function EntryDetail({ params }: Props) {
         <article>
           <Link
             className="text-link"
-            href={`/${locale}/journal`}
+            href={`/${locale}/${sectionPath(entry.kind)}`}
           >
             ← {t.back}
           </Link>

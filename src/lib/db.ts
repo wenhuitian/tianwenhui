@@ -41,8 +41,7 @@ export async function ensureIndexes() {
       ]),
     db
       .collection('projects')
-      .createIndexes([{ key: { slug: 1 }, unique: true }, { key: { status: 1, featured: -1, updatedAt: -1 } }]),
-    db.collection('login_attempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+      .createIndexes([{ key: { slug: 1 }, unique: true }, { key: { status: 1, featured: -1, updatedAt: -1 } }])
   ])
 }
 export function entryVisibilityFilter(options: { privateOnly?: boolean; all?: boolean }): Document {
@@ -52,7 +51,8 @@ export async function listEntries(
   options: { privateOnly?: boolean; all?: boolean; kind?: string; tag?: string; query?: string; limit?: number } = {}
 ): Promise<Entry[]> {
   const filter: Document = entryVisibilityFilter(options)
-  if (options.kind && ['skill', 'tool', 'exploration', 'life'].includes(options.kind)) filter.kind = options.kind
+  if (options.kind && ['work', 'skill', 'tool', 'exploration', 'life'].includes(options.kind))
+    filter.kind = options.kind
   if (options.tag) filter.tags = options.tag
   if (options.query) {
     const term = options.query.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -110,15 +110,19 @@ export async function saveHeroSlides(slides: HeroSlide[]) {
   ).updateOne({ key: 'hero-slides' }, { $set: { key: 'hero-slides', slides, updatedAt: new Date() } }, { upsert: true })
 }
 export async function saveEntry(value: EntryInput, recordId?: string) {
-  const rows = await collection('entries')
-  const now = new Date()
   if (recordId) {
     const objectId = id(recordId)
     if (!objectId) return false
+    const rows = await collection('entries')
+    const now = new Date()
     return (await rows.updateOne({ _id: objectId }, { $set: { ...value, updatedAt: now } })).matchedCount > 0
   }
-  await rows.insertOne({ ...value, createdAt: now, updatedAt: now })
+  await insertEntry(value)
   return true
+}
+export async function insertEntry(value: EntryInput, recordId = new ObjectId()) {
+  const now = new Date()
+  await (await collection('entries')).insertOne({ ...value, _id: recordId, createdAt: now, updatedAt: now })
 }
 export async function saveProject(value: ProjectInput, recordId?: string) {
   const rows = await collection('projects')

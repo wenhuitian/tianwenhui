@@ -23,7 +23,7 @@ const imageUrl = z
   })
 export const entrySchema = z
   .object({
-    kind: z.enum(['skill', 'tool', 'exploration', 'life']),
+    kind: z.enum(['work', 'skill', 'tool', 'exploration', 'life']),
     status: z.enum(['draft', 'published', 'private']),
     slug: z
       .string()

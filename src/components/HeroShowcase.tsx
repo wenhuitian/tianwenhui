@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
 import { copy, localize, type Locale } from '@/lib/i18n'
 import type { HeroSlide } from '@/lib/schema'
 
@@ -78,6 +78,7 @@ export function HeroShowcase({
 
   return (
     <section
+      id="home-hero"
       className="home-hero"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -128,6 +129,13 @@ export function HeroShowcase({
               {t.about}
             </Link>
           </div>
+          <a
+            className="hero-next"
+            href="#home-shelf"
+          >
+            <span>{t.nextSection}</span>
+            <ArrowDown size={14} />
+          </a>
           <dl className="hero-stats">
             <div>
               <dt>{t.projects}</dt>
