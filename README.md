@@ -81,6 +81,10 @@ unset writer_password
 
 The homepage reads a hero background set from MongoDB. Enabled images rotate automatically and pause on hover or when reduced motion is enabled. A built-in fallback image is used when no backgrounds are configured.
 
+站主登录后打开 `/[locale]/write?view=hero`（或在写作页点“首页轮播图”标签），可以上传图片、调整顺序、焦点和遮罩、隐藏或删除，点“保存轮播图”后首页立即更新。图片上传到 Cloudinary 的 `personal-archive/hero` 目录，最多 12 张。
+
+After signing in, open `/[locale]/write?view=hero` (or the “Homepage carousel” tab on the writer page) to upload, reorder, crop, hide or delete slides. Saving updates the homepage immediately. Images go to the Cloudinary folder `personal-archive/hero`; up to 12 slides.
+
 ## 常用命令 / Commands
 
 | 命令 / Command         | 说明 / Description                            |

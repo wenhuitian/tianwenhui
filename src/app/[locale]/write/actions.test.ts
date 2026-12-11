@@ -1,14 +1,14 @@
 import { MongoServerError, ObjectId } from 'mongodb'
 import { redirect } from 'next/navigation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getEntry, insertEntry } from '../../../lib/db'
+import { getEntry, insertEntry, saveHeroSlides } from '../../../lib/db'
 import { copy } from '../../../lib/i18n'
 import { signUpload } from '../../../lib/media'
 import type { WritableKind } from '../../../lib/sections'
 import { isWorkWriter } from '../../../lib/work-writer-auth'
-import { createUploadTarget, publish } from './actions'
+import { createUploadTarget, publish, saveHeroCarousel } from './actions'
 
-vi.mock('../../../lib/db', () => ({ getEntry: vi.fn(), insertEntry: vi.fn() }))
+vi.mock('../../../lib/db', () => ({ getEntry: vi.fn(), insertEntry: vi.fn(), saveHeroSlides: vi.fn() }))
 vi.mock('../../../lib/media', () => ({ signUpload: vi.fn() }))
 vi.mock('../../../lib/work-writer-auth', () => ({
   isWorkWriter: vi.fn(),
@@ -16,6 +16,7 @@ vi.mock('../../../lib/work-writer-auth', () => ({
   signOutWorkWriter: vi.fn()
 }))
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 const documentId = new ObjectId().toHexString()
 const slug = `work-${documentId}`
@@ -123,5 +124,59 @@ describe('creating an image upload target', () => {
     vi.mocked(signUpload).mockReturnValue(target)
     await expect(createUploadTarget('en', 'life')).resolves.toEqual({ target })
     expect(signUpload).toHaveBeenCalledWith('life')
+  })
+
+  it('signs carousel uploads into their own folder', async () => {
+    vi.mocked(signUpload).mockReturnValue(target)
+    await expect(createUploadTarget('en', 'hero')).resolves.toEqual({ target })
+    expect(signUpload).toHaveBeenCalledWith('hero')
+  })
+})
+
+describe('saving the homepage carousel', () => {
+  const slide = {
+    id: 'slide-1',
+    imageUrl: 'https://res.cloudinary.com/demo/image/upload/hero.webp',
+    mobileImageUrl: '',
+    title: { zh: '海边', en: 'Seaside' },
+    location: 'Qingdao',
+    date: '2026.05',
+    focusX: 40,
+    focusY: 60,
+    overlay: 0.5,
+    enabled: true
+  }
+
+  it('refuses a visitor', async () => {
+    vi.mocked(isWorkWriter).mockResolvedValue(false)
+    await expect(saveHeroCarousel('en', [slide])).resolves.toEqual({ error: copy.en.writerSessionExpired })
+    expect(saveHeroSlides).not.toHaveBeenCalled()
+  })
+
+  it('stores the slides in the order they were sent', async () => {
+    const second = { ...slide, id: 'slide-2', enabled: false }
+    await expect(saveHeroCarousel('en', [second, slide])).resolves.toEqual({ ok: true })
+    expect(saveHeroSlides).toHaveBeenCalledWith([second, slide])
+  })
+
+  it('accepts an empty carousel so the homepage falls back to the default image', async () => {
+    await expect(saveHeroCarousel('en', [])).resolves.toEqual({ ok: true })
+    expect(saveHeroSlides).toHaveBeenCalledWith([])
+  })
+
+  it.each([
+    ['a slide without an image', [{ ...slide, imageUrl: '' }]],
+    ['a non-web image URL', [{ ...slide, imageUrl: 'javascript:alert(1)' }]],
+    ['duplicate slide ids', [slide, { ...slide }]],
+    ['more than 12 slides', Array.from({ length: 13 }, (_, index) => ({ ...slide, id: `slide-${index}` }))],
+    ['something that is not a list', 'slides']
+  ])('rejects %s', async (_label, slides) => {
+    await expect(saveHeroCarousel('en', slides)).resolves.toEqual({ error: copy.en.heroInvalid })
+    expect(saveHeroSlides).not.toHaveBeenCalled()
+  })
+
+  it('reports a database failure', async () => {
+    vi.mocked(saveHeroSlides).mockRejectedValue(new Error('Database unavailable'))
+    await expect(saveHeroCarousel('en', [slide])).resolves.toEqual({ error: copy.en.heroSaveError })
   })
 })

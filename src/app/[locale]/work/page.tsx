@@ -1,6 +1,4 @@
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
-import { PenLine } from 'lucide-react'
 import { ProjectCard } from '@/components/ContentCard'
 import { WorkDocumentCard } from '@/components/WorkDocumentCard'
 import { listEntries, listProjects } from '@/lib/db'
@@ -53,17 +51,6 @@ export default async function Work({ params }: { params: Promise<{ locale: strin
               <span className="section-index">02 / DOCUMENTS</span>
               <h2>{t.workNotes}</h2>
             </div>
-            <Link
-              id="work-write-trigger"
-              className="button-primary"
-              href={`/${locale}/write?kind=work`}
-            >
-              <PenLine
-                size={16}
-                aria-hidden="true"
-              />
-              {t.writeDocument}
-            </Link>
           </div>
           <div className="work-document-list">
             {documents.map(document => (

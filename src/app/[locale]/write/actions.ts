@@ -1,23 +1,24 @@
 'use server'
 
 import { MongoServerError, ObjectId } from 'mongodb'
+import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { getEntry, insertEntry } from '../../../lib/db'
+import { getEntry, insertEntry, saveHeroSlides } from '../../../lib/db'
 import { copy, isLocale, type Locale } from '../../../lib/i18n'
 import { signUpload, type UploadTarget } from '../../../lib/media'
-import { entrySchema } from '../../../lib/schema'
-import { isWritableKind, type WritableKind } from '../../../lib/sections'
+import { entrySchema, heroSlidesSchema } from '../../../lib/schema'
+import { isWritableKind, isWriterTarget, writerPath, type WriterTarget } from '../../../lib/sections'
 import { isWorkWriter, signInWorkWriter, signOutWorkWriter } from '../../../lib/work-writer-auth'
 
 type FormState = { error?: string }
 
 export async function signIn(
   locale: Locale,
-  kind: WritableKind,
+  target: WriterTarget,
   _state: FormState,
   formData: FormData
 ): Promise<FormState> {
-  if (!isLocale(locale) || !isWritableKind(kind)) return {}
+  if (!isLocale(locale) || !isWriterTarget(target)) return {}
   const t = copy[locale]
   const email = formData.get('email')
   const password = formData.get('password')
@@ -32,24 +33,42 @@ export async function signIn(
   } catch {
     return { error: t.writerUnavailable }
   }
-  redirect(`/${locale}/write?kind=${kind}`)
+  redirect(writerPath(locale, target))
 }
 
-export async function signOut(locale: Locale, kind: WritableKind) {
-  if (!isLocale(locale) || !isWritableKind(kind)) return
+export async function signOut(locale: Locale, target: WriterTarget) {
+  if (!isLocale(locale) || !isWriterTarget(target)) return
   await signOutWorkWriter()
-  redirect(`/${locale}/write?kind=${kind}`)
+  redirect(writerPath(locale, target))
 }
 
 export async function createUploadTarget(
   locale: Locale,
-  kind: WritableKind
+  folder: WriterTarget
 ): Promise<{ target: UploadTarget } | { error: string }> {
   const t = copy[isLocale(locale) ? locale : 'zh']
   if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
-  if (!isWritableKind(kind)) return { error: t.imageUploadError }
-  const target = signUpload(kind)
+  if (!isWriterTarget(folder)) return { error: t.imageUploadError }
+  const target = signUpload(folder)
   return target ? { target } : { error: t.imageUnavailable }
+}
+
+// Replaces the whole carousel. The client sends every slide in display order, so reordering and deleting are one save.
+export async function saveHeroCarousel(locale: Locale, slides: unknown): Promise<{ ok?: true; error?: string }> {
+  const t = copy[isLocale(locale) ? locale : 'zh']
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+
+  const parsed = heroSlidesSchema.safeParse({ slides })
+  if (!parsed.success || new Set(parsed.data.slides.map(slide => slide.id)).size !== parsed.data.slides.length)
+    return { error: t.heroInvalid }
+
+  try {
+    await saveHeroSlides(parsed.data.slides)
+  } catch {
+    return { error: t.heroSaveError }
+  }
+  revalidatePath('/', 'layout')
+  return { ok: true }
 }
 
 export async function publish(

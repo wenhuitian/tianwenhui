@@ -1,10 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { PenLine } from 'lucide-react'
 import { EntryCard } from '@/components/ContentCard'
 import { listEntries } from '@/lib/db'
 import { copy, isLocale } from '@/lib/i18n'
-import { isWritableKind } from '@/lib/sections'
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ kind?: string; tag?: string; q?: string }> }
 export default async function Journal({ params, searchParams }: Props) {
@@ -35,19 +33,6 @@ export default async function Journal({ params, searchParams }: Props) {
         <span className="eyebrow">03 / JOURNAL</span>
         <h1 className="page-title">{t.journal}</h1>
         <p>{t.introNote}</p>
-        {isWritableKind(kind) && (
-          <Link
-            id="journal-write-trigger"
-            className="button-primary journal-write-link"
-            href={`/${locale}/write?kind=${kind}`}
-          >
-            <PenLine
-              size={16}
-              aria-hidden="true"
-            />
-            {t.writeDocument}
-          </Link>
-        )}
       </div>
       <div className="filter-bar">
         <div className="filter-tabs">

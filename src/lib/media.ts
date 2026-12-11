@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { v2 as cloudinary } from 'cloudinary'
-import type { WritableKind } from './sections'
+import type { WriterTarget } from './sections'
 
 export type UploadTarget = { url: string; fields: Record<string, string> }
 
@@ -17,12 +17,12 @@ export function isMediaConfigured() {
 }
 
 // The browser uploads straight to Cloudinary. The signature locks the folder and formats and expires after an hour.
-export function signUpload(kind: WritableKind): UploadTarget | null {
+export function signUpload(folder: WriterTarget): UploadTarget | null {
   const config = mediaConfig()
   if (!config) return null
   const signed = {
     allowed_formats: 'jpg,png,webp,avif,gif',
-    folder: `personal-archive/${kind}`,
+    folder: `personal-archive/${folder}`,
     timestamp: String(Math.floor(Date.now() / 1000))
   }
   return {
