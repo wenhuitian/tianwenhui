@@ -1,155 +1,286 @@
 import Link from 'next/link'
-import { ArrowUpRight } from 'lucide-react'
-import { EntryCard, ProjectCard } from '@/components/ContentCard'
-import { ChapterProgress } from '@/components/ChapterProgress'
-import { HeroShowcase, type HeroActivity } from '@/components/HeroShowcase'
-import { IdeaHopper } from '@/components/IdeaHopper'
-import { copy, isLocale, localize } from '@/lib/i18n'
-import { publicData } from '@/lib/public'
 import { notFound } from 'next/navigation'
+import { ArrowUpRight } from 'lucide-react'
+import { CuriosityCube } from '@/components/CuriosityCube'
+import { GuestWall } from '@/components/GuestWall'
+import { MonthDial } from '@/components/MonthDial'
+import { PhotoTrail } from '@/components/PhotoTrail'
+import { PhotoWallIntro } from '@/components/PhotoWallIntro'
+import { TiltCard } from '@/components/TiltCard'
+import { copy, isLocale, localize, type Locale } from '@/lib/i18n'
+import { buildMonthSlots } from '@/lib/month-dial'
+import { WALL_SIZE, wallPhotos } from '@/lib/photo-wall'
+import { publicData } from '@/lib/public'
+import type { Entry, Project } from '@/lib/schema'
+
+// The biography is Markdown; the hero shows it as one plain line.
+function plainText(markdown: string) {
+  return markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`#>~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function formatDate(value: string, locale: Locale) {
+  if (!value) return ''
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'Asia/Shanghai'
+  }).format(new Date(value))
+}
+
+type WorkItem = { key: string; href: string; title: string; summary: string; meta: string }
+
+function workItems(projects: Project[], entries: Entry[], locale: Locale): WorkItem[] {
+  const t = copy[locale]
+  const fromProjects = projects.slice(0, 2).map(project => ({
+    key: project.id,
+    href: `/${locale}/work/${project.slug}`,
+    title: localize(project.title, locale).text,
+    summary: localize(project.summary, locale).text,
+    meta: project.date || t.projects
+  }))
+  const fromDocuments = entries
+    .filter(entry => entry.kind === 'work')
+    .slice(0, 4 - fromProjects.length)
+    .map(entry => ({
+      key: entry.id,
+      href: `/${locale}/journal/${entry.slug}`,
+      title: localize(entry.title, locale).text,
+      summary: localize(entry.summary, locale).text,
+      meta: formatDate(entry.updatedAt, locale)
+    }))
+  return [...fromProjects, ...fromDocuments]
+}
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
   if (!isLocale(locale)) notFound()
   const t = copy[locale]
-  const { profile, entries, projects, heroSlides, isUnavailable } = await publicData()
+  const { profile, entries, projects, photoWall, counts, guestNotes, monthEntries, isUnavailable } = await publicData()
   const name = localize(profile?.name, locale).text
-  const activities: HeroActivity[] = [...projects, ...entries]
-    .sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
-    .slice(0, 4)
-    .map(item => ({
-      id: item.id,
-      date: new Date(item.updatedAt).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
-        month: 'short',
-        day: '2-digit'
-      }),
-      type: 'kind' in item ? t[item.kind] : t.work,
-      title: localize(item.title, locale).text,
-      summary: localize(item.summary, locale).text
-    }))
+  const headline = localize(profile?.headline, locale).text
+  const bio = plainText(localize(profile?.bio, locale).text)
+  const wall = wallPhotos(photoWall, WALL_SIZE)
+  const byDate = [...entries].sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
+  const latest = byDate[0]
+  const notes = byDate.filter(entry => entry.kind !== 'work' && entry.kind !== 'life').slice(0, 3)
+  const work = workItems(projects, byDate, locale)
+  const tally = (
+    [
+      ['work', t.work],
+      ['life', t.life],
+      ['exploration', t.explore]
+    ] as const
+  )
+    .map(([kind, label]) => ({ kind, label, count: counts[kind] ?? 0 }))
+    .filter(item => item.count > 0)
+
   return (
     <>
-      <HeroShowcase
+      <PhotoWallIntro
         locale={locale}
-        slides={heroSlides}
-        activities={activities}
-        name={name}
-        headline={localize(profile?.headline, locale).text}
-        bio={localize(profile?.bio, locale).text}
-        projectCount={projects.length}
-        noteCount={entries.length}
-        fieldCount={new Set(entries.map(entry => entry.kind)).size}
+        photos={wall}
       />
-      <ChapterProgress locale={locale} />
       {isUnavailable && <p className="notice">{t.loadError}</p>}
-      <section
-        id="home-shelf"
-        className="section home-shelf"
+      <PhotoTrail
+        className="home-hero"
+        labelledBy="home-name"
+        photos={wall.map(photo => ({ src: photo.src, focus: `${photo.focusX}% ${photo.focusY}%` }))}
       >
-        <div className="shelf-column shelf-projects">
-          <div className="section-heading">
-            <div>
-              <span className="section-index">01 / WORK</span>
-              <h2>{t.selectedWork}</h2>
+        <div className="home-hero-copy">
+          <h1 id="home-name">{name || t.noProfile}</h1>
+          <p className="home-hero-role">{headline || t.intro}</p>
+          <p className="home-hero-bio">{bio || t.introNote}</p>
+          <div className="home-hero-actions">
+            <Link
+              className="button-primary"
+              href={`/${locale}/work`}
+            >
+              {t.viewWork}
+            </Link>
+            <Link
+              className="secondary-button"
+              href={`/${locale}/about`}
+            >
+              {t.about}
+            </Link>
+          </div>
+          <p className="trail-hint">
+            <span className="trail-hint-pointer">{t.trailHint}</span>
+            <span className="trail-hint-touch">{t.trailHintTouch}</span>
+          </p>
+        </div>
+        <TiltCard className="home-hero-card">
+          <div className="latest-card">
+            {/* The first photo of the wall, so the owner picks it in the photo wall manager. */}
+            <div
+              className="latest-card-photo"
+              style={{ backgroundColor: wall[0]?.color }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={wall[0]?.srcLarge}
+                alt={wall[0]?.title[locale] ?? ''}
+                style={{ objectPosition: `${wall[0]?.focusX}% ${wall[0]?.focusY}%` }}
+              />
             </div>
+            <div className="latest-card-body">
+              <p className="latest-card-label">{t.latestUpdate}</p>
+              {latest ? (
+                <Link
+                  className="latest-card-title"
+                  href={`/${locale}/journal/${latest.slug}`}
+                >
+                  {localize(latest.title, locale).text}
+                  <ArrowUpRight
+                    size={18}
+                    aria-hidden="true"
+                  />
+                </Link>
+              ) : (
+                <p className="latest-card-title">{t.noLatestUpdate}</p>
+              )}
+              {latest && (
+                <p className="latest-card-meta">
+                  {t[latest.kind]}，{formatDate(latest.updatedAt, locale)}
+                </p>
+              )}
+              {tally.length > 0 && (
+                <ul className="latest-card-tally">
+                  {tally.map(item => (
+                    <li key={item.kind}>
+                      <strong>{item.count}</strong> {item.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </TiltCard>
+      </PhotoTrail>
+
+      <section
+        className="home-band"
+        id="film"
+      >
+        <MonthDial
+          locale={locale}
+          months={buildMonthSlots(new Date(), monthEntries, locale)}
+        />
+      </section>
+
+      <section
+        className="home-band home-work"
+        id="work"
+      >
+        <div className="home-work-list">
+          <div className="band-heading">
+            <h2>{t.work}</h2>
             <Link
               className="text-link"
               href={`/${locale}/work`}
             >
               {t.viewAll}
-              <ArrowUpRight size={16} />
             </Link>
           </div>
-          <div className="project-grid">
-            {projects
-              .filter(item => item.featured)
-              .slice(0, 2)
-              .concat(
-                projects
-                  .filter(item => !item.featured)
-                  .slice(0, Math.max(0, 2 - projects.filter(item => item.featured).length))
-              )
-              .map(project => (
-                <ProjectCard
-                  key={project.id}
-                  locale={locale}
-                  project={project}
-                />
+          {work.length ? (
+            <ol className="work-list">
+              {work.map(item => (
+                <li key={item.key}>
+                  <Link href={item.href}>
+                    <span className="work-list-title">{item.title}</span>
+                    {item.summary && <span className="work-list-summary">{item.summary}</span>}
+                    <span className="work-list-meta">{item.meta}</span>
+                  </Link>
+                </li>
               ))}
-            {!projects.length && <div className="empty-state">{t.noProjects}</div>}
-          </div>
+            </ol>
+          ) : (
+            <p className="empty-state">{t.noProjects}</p>
+          )}
         </div>
-        <div className="shelf-column shelf-notes">
-          <div className="section-heading">
-            <div>
-              <span className="section-index">02 / JOURNAL</span>
-              <h2>{t.recentNotes}</h2>
-            </div>
-            <Link
-              className="text-link"
-              href={`/${locale}/journal`}
-            >
-              {t.viewAll}
-              <ArrowUpRight size={16} />
-            </Link>
+        <CuriosityCube locale={locale} />
+      </section>
+
+      <section
+        className="home-band"
+        id="notes"
+      >
+        <div className="band-heading">
+          <div>
+            <h2>{t.docsTitle}</h2>
+            <p className="section-intro">{t.docsIntro}</p>
           </div>
-          <div className="entry-grid">
-            {entries.slice(0, 4).map(entry => (
-              <EntryCard
-                key={entry.id}
-                entry={entry}
-                locale={locale}
-              />
-            ))}
-            {!entries.length && <div className="empty-state">{t.empty}</div>}
-          </div>
+          <Link
+            className="text-link"
+            href={`/${locale}/journal?kind=exploration`}
+          >
+            {t.viewAll}
+          </Link>
         </div>
-        <div className="shelf-column shelf-inventory">
-          <div className="section-heading">
-            <div>
-              <span className="section-index">03 / INDEX</span>
-              <h2>{t.inventory}</h2>
-            </div>
-          </div>
-          <div className="inventory-grid">
-            {(['skill', 'tool', 'exploration', 'life'] as const).map((kind, index) => (
+        {notes.length ? (
+          <div className="note-grid">
+            {notes.map(entry => (
               <Link
-                key={kind}
-                className={`inventory-item inventory-${index + 1}`}
-                href={`/${locale}/journal?kind=${kind}`}
+                className="note-card"
+                key={entry.id}
+                href={`/${locale}/journal/${entry.slug}`}
               >
-                <span>{String(index + 1).padStart(2, '0')}</span>
-                <strong>{t[kind]}</strong>
-                <ArrowUpRight size={16} />
+                <span className="note-card-meta">
+                  {t[entry.kind]}，{formatDate(entry.updatedAt, locale)}
+                </span>
+                <span className="note-card-title">{localize(entry.title, locale).text}</span>
+                {localize(entry.summary, locale).text && (
+                  <span className="note-card-summary">{localize(entry.summary, locale).text}</span>
+                )}
               </Link>
             ))}
           </div>
-        </div>
+        ) : (
+          <p className="empty-state">{t.noDocs}</p>
+        )}
       </section>
+
       <section
-        id="idea-hopper"
-        className="section home-idea-section"
+        className="home-band"
+        id="guestbook"
       >
-        <IdeaHopper locale={locale} />
-      </section>
-      <section
-        id="home-contact"
-        className="section"
-        style={{ borderBottom: 0 }}
-      >
-        <div className="contact-band">
+        <div className="band-heading">
           <div>
-            <span className="eyebrow">03 / CONTACT</span>
-            <h2>{t.sayHello}</h2>
+            <h2>{t.noteWallTitle}</h2>
+            <p className="section-intro">{t.noteWallIntro}</p>
           </div>
-          <Link
-            className="button-primary"
-            href={`/${locale}/contact`}
-          >
-            {t.contact}
-            <ArrowUpRight size={18} />
-          </Link>
         </div>
+        <GuestWall
+          locale={locale}
+          notes={guestNotes}
+        />
+      </section>
+
+      <section className="home-band home-contact">
+        <h2>{t.sayHello}</h2>
+        {profile?.contacts.length ? (
+          <ul className="home-contact-links">
+            {profile.contacts.map(contact => (
+              <li key={contact.url}>
+                <a
+                  href={contact.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {contact.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="section-intro">{t.noContact}</p>
+        )}
       </section>
     </>
   )

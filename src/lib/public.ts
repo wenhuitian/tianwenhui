@@ -1,31 +1,53 @@
-import { getHeroSlides, getProfile, listEntries, listProjects } from './db'
-import type { Entry, HeroSlide, ProfileInput, Project } from './schema'
+import {
+  countPublishedEntries,
+  getPhotoWall,
+  getProfile,
+  listEntries,
+  listGuestNotes,
+  listMonthEntries,
+  listProjects
+} from './db'
+import { DIAL_MONTHS, lastMonths, monthStart, type MonthEntry } from './month-dial'
+import type { Entry, GuestNote, PhotoWallInput, ProfileInput, Project } from './schema'
 
-export async function publicData(): Promise<{
+export type PublicData = {
   profile: ProfileInput | null
   entries: Entry[]
   projects: Project[]
-  heroSlides: HeroSlide[]
+  photoWall: PhotoWallInput | null
+  counts: Partial<Record<Entry['kind'], number>>
+  guestNotes: GuestNote[]
+  monthEntries: MonthEntry[]
   isUnavailable: boolean
-}> {
-  if (!process.env.MONGODB_URI)
-    return { profile: null, entries: [], projects: [], heroSlides: [], isUnavailable: false }
+}
+
+const EMPTY: Omit<PublicData, 'isUnavailable'> = {
+  profile: null,
+  entries: [],
+  projects: [],
+  photoWall: null,
+  counts: {},
+  guestNotes: [],
+  monthEntries: []
+}
+
+export async function publicData(): Promise<PublicData> {
+  if (!process.env.MONGODB_URI) return { ...EMPTY, isUnavailable: false }
   try {
-    const [profile, entries, projects, heroSlides] = await Promise.all([
+    const [first] = lastMonths(new Date(), DIAL_MONTHS)
+    const [profile, entries, projects, photoWall, counts, guestNotes, monthEntries] = await Promise.all([
       getProfile(),
-      listEntries({ limit: 6 }),
+      listEntries({ limit: 24 }),
       listProjects(),
-      getHeroSlides()
+      getPhotoWall(),
+      countPublishedEntries(),
+      // A missing or unreadable note collection should not take the homepage down.
+      listGuestNotes().catch(() => []),
+      listMonthEntries(monthStart(first.year, first.month))
     ])
-    return { profile, entries, projects, heroSlides, isUnavailable: false }
+    return { profile, entries, projects, photoWall, counts, guestNotes, monthEntries, isUnavailable: false }
   } catch (error) {
     console.error('Public content unavailable', error)
-    return {
-      profile: null,
-      entries: [],
-      projects: [],
-      heroSlides: [],
-      isUnavailable: Boolean(process.env.MONGODB_URI)
-    }
+    return { ...EMPTY, isUnavailable: true }
   }
 }

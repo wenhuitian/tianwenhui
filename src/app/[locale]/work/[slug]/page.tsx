@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { Markdown } from '@/components/Markdown'
 import { getProject } from '@/lib/db'
@@ -41,15 +42,14 @@ export default async function ProjectDetail({ params }: Props) {
           className="text-link"
           href={`/${locale}/work`}
         >
-          ← {t.back}
+          <ArrowLeft
+            size={15}
+            aria-hidden="true"
+          />
+          {t.back}
         </Link>
-        <div
-          className="eyebrow"
-          style={{ marginTop: 50 }}
-        >
-          02 / WORK · {project.date}
-        </div>
         <h1 className="detail-title">{title.text}</h1>
+        {project.date && <p className="detail-meta">{project.date}</p>}
         {title.isFallback && <span className="fallback-note">{t.languageFallback}</span>}
         <p className="detail-summary">{localize(project.summary, locale).text}</p>
         {project.cover && (
@@ -67,8 +67,12 @@ export default async function ProjectDetail({ params }: Props) {
           <dd>{localize(project.role, locale).text}</dd>
           <dt>{t.outcome}</dt>
           <dd>{localize(project.outcome, locale).text}</dd>
-          <dt>{t.tags}</dt>
-          <dd>{project.tags.join(' · ')}</dd>
+          {project.tags.length > 0 && (
+            <>
+              <dt>{t.tagsLabel}</dt>
+              <dd>{project.tags.join('，')}</dd>
+            </>
+          )}
           {project.links.length > 0 && (
             <>
               <dt>{t.open}</dt>

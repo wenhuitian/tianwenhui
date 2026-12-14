@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { localize } from './i18n'
-import { entrySchema, heroSlideSchema, projectSchema } from './schema'
+import { entrySchema, projectSchema, wallPhotoSchema } from './schema'
 
 describe('localized content', () => {
   it('falls back to an available translation', () => {
@@ -34,21 +34,18 @@ describe('content validation', () => {
   it('does not allow private projects', () => {
     expect(projectSchema.safeParse({ ...entry, status: 'private' }).success).toBe(false)
   })
-  it('validates hero slide focus and overlay boundaries', () => {
-    const slide = {
-      id: 'slide-1',
+  it('validates photo wall focus, caption and image boundaries', () => {
+    const photo = {
+      id: 'photo-1',
       imageUrl: 'https://example.com/image.jpg',
-      mobileImageUrl: '',
       title: { zh: '工作空间' },
-      location: 'Shanghai',
-      date: '2026',
       focusX: 50,
       focusY: 40,
-      overlay: 0.58,
       enabled: true
     }
-    expect(heroSlideSchema.safeParse(slide).success).toBe(true)
-    expect(heroSlideSchema.safeParse({ ...slide, focusX: 101 }).success).toBe(false)
-    expect(heroSlideSchema.safeParse({ ...slide, overlay: 0.1 }).success).toBe(false)
+    expect(wallPhotoSchema.safeParse(photo).success).toBe(true)
+    expect(wallPhotoSchema.safeParse({ ...photo, focusX: 101 }).success).toBe(false)
+    expect(wallPhotoSchema.safeParse({ ...photo, imageUrl: 'javascript:alert(1)' }).success).toBe(false)
+    expect(wallPhotoSchema.safeParse({ ...photo, title: { zh: 'x'.repeat(81) } }).success).toBe(false)
   })
 })

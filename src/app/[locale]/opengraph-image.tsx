@@ -8,8 +8,8 @@ export default function OpenGraphImage() {
       style={{
         width: '100%',
         height: '100%',
-        background: '#f9faf6',
-        color: '#202923',
+        background: '#ffffff',
+        color: '#111318',
         display: 'flex',
         flexDirection: 'column',
         padding: 80,
@@ -23,7 +23,7 @@ export default function OpenGraphImage() {
             width: 48,
             height: 48,
             borderRadius: 24,
-            background: '#245d43',
+            background: '#2443b0',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center'
@@ -37,7 +37,7 @@ export default function OpenGraphImage() {
         <span>Work, ideas</span>
         <span>&amp; life.</span>
       </div>
-      <div style={{ height: 12, width: 270, background: '#245d43' }} />
+      <div style={{ height: 12, width: 270, background: '#2443b0' }} />
     </div>,
     size
   )

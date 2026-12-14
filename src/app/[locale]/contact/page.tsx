@@ -16,9 +16,8 @@ export default async function Contact({ params }: { params: Promise<{ locale: st
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">05 / CONTACT</span>
         <h1 className="page-title">{t.sayHello}</h1>
-        <p>{contacts.length ? t.contact : t.noContact}</p>
+        <p>{contacts.length ? t.contactIntro : t.noContact}</p>
       </div>
       <div className="contact-list">
         {contacts.map(item => (

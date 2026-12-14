@@ -3,14 +3,36 @@
 import { MongoServerError, ObjectId } from 'mongodb'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { getEntry, insertEntry, saveHeroSlides } from '../../../lib/db'
+import {
+  deleteRecord,
+  getEntryById,
+  insertEntry,
+  savePhotoWall,
+  saveProfile,
+  setEntryStatus,
+  setGuestNoteStatus,
+  updateEntryContent
+} from '../../../lib/db'
+import { readDocumentForm } from '../../../lib/document-form'
 import { copy, isLocale, type Locale } from '../../../lib/i18n'
 import { signUpload, type UploadTarget } from '../../../lib/media'
-import { entrySchema, heroSlidesSchema } from '../../../lib/schema'
-import { isWritableKind, isWriterTarget, writerPath, type WriterTarget } from '../../../lib/sections'
+import { entrySchema, photoWallSchema, profileSchema, type EntryInput } from '../../../lib/schema'
+import { isUploadFolder, isWriterTarget, writerPath, type UploadFolder, type WriterTarget } from '../../../lib/sections'
 import { isWorkWriter, signInWorkWriter, signOutWorkWriter } from '../../../lib/work-writer-auth'
 
 type FormState = { error?: string }
+type SaveState = { ok?: true; error?: string }
+
+const OBJECT_ID = /^[0-9a-f]{24}$/
+
+function text(locale: Locale) {
+  return copy[isLocale(locale) ? locale : 'zh']
+}
+
+// Every page reads entries or the profile, and the layout shows the owner's name, so refresh them all.
+function refreshPublicPages() {
+  revalidatePath('/', 'layout')
+}
 
 export async function signIn(
   locale: Locale,
@@ -44,31 +66,39 @@ export async function signOut(locale: Locale, target: WriterTarget) {
 
 export async function createUploadTarget(
   locale: Locale,
-  folder: WriterTarget
+  folder: UploadFolder
 ): Promise<{ target: UploadTarget } | { error: string }> {
-  const t = copy[isLocale(locale) ? locale : 'zh']
+  const t = text(locale)
   if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
-  if (!isWriterTarget(folder)) return { error: t.imageUploadError }
+  if (!isUploadFolder(folder)) return { error: t.imageUploadError }
   const target = signUpload(folder)
   return target ? { target } : { error: t.imageUnavailable }
 }
 
-// Replaces the whole carousel. The client sends every slide in display order, so reordering and deleting are one save.
-export async function saveHeroCarousel(locale: Locale, slides: unknown): Promise<{ ok?: true; error?: string }> {
-  const t = copy[isLocale(locale) ? locale : 'zh']
+// Replaces the whole wall. The client sends every photo in display order, so reordering and deleting are one save.
+export async function savePhotoWallSettings(locale: Locale, wall: unknown): Promise<SaveState> {
+  const t = text(locale)
   if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
 
-  const parsed = heroSlidesSchema.safeParse({ slides })
-  if (!parsed.success || new Set(parsed.data.slides.map(slide => slide.id)).size !== parsed.data.slides.length)
-    return { error: t.heroInvalid }
+  const parsed = photoWallSchema.safeParse(wall)
+  if (!parsed.success || new Set(parsed.data.photos.map(photo => photo.id)).size !== parsed.data.photos.length)
+    return { error: t.wallInvalid }
 
   try {
-    await saveHeroSlides(parsed.data.slides)
+    await savePhotoWall(parsed.data)
   } catch {
-    return { error: t.heroSaveError }
+    return { error: t.wallSaveError }
   }
-  revalidatePath('/', 'layout')
+  refreshPublicPages()
   return { ok: true }
+}
+
+type DocumentContent = Pick<EntryInput, 'kind' | 'title' | 'summary' | 'body' | 'folder' | 'cover'>
+
+function sameContent(existing: DocumentContent, next: DocumentContent) {
+  const pick = ({ kind, title, summary, body, folder, cover }: DocumentContent) =>
+    JSON.stringify([kind, title, summary, body, folder, cover])
+  return pick(existing) === pick(next)
 }
 
 export async function publish(
@@ -81,49 +111,143 @@ export async function publish(
   const t = copy[locale]
   if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
 
-  const kind = formData.get('kind')
-  const title = formData.get('title')
-  const summary = formData.get('summary')
-  const body = formData.get('body')
-  if (
-    !/^[0-9a-f]{24}$/.test(documentId) ||
-    !isWritableKind(kind) ||
-    typeof title !== 'string' ||
-    !title.trim() ||
-    title.length > 160 ||
-    typeof summary !== 'string' ||
-    summary.length > 500 ||
-    typeof body !== 'string' ||
-    !body.trim() ||
-    body.length > 30000
-  )
-    return { error: t.documentInvalid }
+  const fields = readDocumentForm(formData)
+  if (!OBJECT_ID.test(documentId) || !fields) return { error: t.documentInvalid }
 
-  const slug = `${kind}-${documentId}`
-  const parsed = entrySchema.safeParse({
-    kind,
-    status: 'published',
-    slug,
-    title: { [locale]: title.trim() },
-    summary: { [locale]: summary.trim() },
-    body: { [locale]: body },
-    tags: []
-  })
+  const slug = `${fields.kind}-${documentId}`
+  const parsed = entrySchema.safeParse({ ...fields, status: 'published', slug, tags: [] })
   if (!parsed.success) return { error: t.documentInvalid }
 
   try {
     await insertEntry(parsed.data, new ObjectId(documentId))
   } catch (error) {
     if (!(error instanceof MongoServerError) || error.code !== 11000) return { error: t.documentPublishError }
-    const existing = await getEntry(slug).catch(() => null)
-    if (
-      existing?.id !== documentId ||
-      existing.kind !== kind ||
-      existing.title[locale] !== parsed.data.title[locale] ||
-      existing.summary[locale] !== parsed.data.summary[locale] ||
-      existing.body[locale] !== body
-    )
+    // A retried submission of the same form: open the stored copy instead of failing.
+    const existing = await getEntryById(documentId).catch(() => null)
+    if (!existing || existing.slug !== slug || !sameContent(existing, parsed.data))
       return { error: t.documentPublishError }
   }
+  refreshPublicPages()
   redirect(`/${locale}/journal/${slug}`)
+}
+
+// Edits keep the slug, status, tags and creation date, so public links stay valid.
+export async function updateDocument(
+  locale: Locale,
+  documentId: string,
+  _state: SaveState,
+  formData: FormData
+): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+
+  const fields = readDocumentForm(formData)
+  if (!OBJECT_ID.test(documentId) || !fields) return { error: t.documentInvalid }
+
+  let existing
+  try {
+    existing = await getEntryById(documentId)
+  } catch {
+    return { error: t.documentSaveError }
+  }
+  if (!existing) return { error: t.documentMissing }
+
+  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...stored } = existing
+  void [_id, _createdAt, _updatedAt]
+  const parsed = entrySchema.safeParse({ ...stored, ...fields })
+  if (!parsed.success) return { error: t.documentInvalid }
+
+  try {
+    const { kind, title, summary, body, folder, cover } = parsed.data
+    if (!(await updateEntryContent(documentId, { kind, title, summary, body, folder, cover })))
+      return { error: t.documentMissing }
+  } catch {
+    return { error: t.documentSaveError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+// "Unpublish" moves a document to draft, which public queries never return; publishing again restores it.
+export async function setDocumentStatus(
+  locale: Locale,
+  documentId: string,
+  status: 'published' | 'draft'
+): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(documentId) || (status !== 'published' && status !== 'draft'))
+    return { error: t.documentActionError }
+
+  try {
+    if (!(await setEntryStatus(documentId, status))) return { error: t.documentMissing }
+  } catch {
+    return { error: t.documentActionError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+export async function deleteDocument(locale: Locale, documentId: string): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(documentId)) return { error: t.documentActionError }
+
+  try {
+    if (!(await deleteRecord('entries', documentId))) return { error: t.documentMissing }
+  } catch {
+    return { error: t.documentActionError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+// Approving puts a visitor note on the public wall; "pending" takes it back down without deleting it.
+export async function setGuestNoteState(
+  locale: Locale,
+  noteId: string,
+  status: 'approved' | 'pending'
+): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(noteId) || (status !== 'approved' && status !== 'pending'))
+    return { error: t.documentActionError }
+
+  try {
+    if (!(await setGuestNoteStatus(noteId, status))) return { error: t.noteMissing }
+  } catch {
+    return { error: t.documentActionError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+export async function deleteGuestNote(locale: Locale, noteId: string): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(noteId)) return { error: t.documentActionError }
+
+  try {
+    if (!(await deleteRecord('guest_notes', noteId))) return { error: t.noteMissing }
+  } catch {
+    return { error: t.documentActionError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+export async function saveOwnerProfile(locale: Locale, profile: unknown): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+
+  const parsed = profileSchema.safeParse(profile)
+  if (!parsed.success) return { error: t.profileInvalid }
+
+  try {
+    await saveProfile(parsed.data)
+  } catch {
+    return { error: t.profileSaveError }
+  }
+  refreshPublicPages()
+  return { ok: true }
 }

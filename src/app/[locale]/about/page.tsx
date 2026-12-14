@@ -19,7 +19,6 @@ export default async function About({ params }: { params: Promise<{ locale: stri
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">01 / ABOUT</span>
         <h1 className="page-title">{localize(profile?.name, locale).text || t.about}</h1>
         <p>{localize(profile?.headline, locale).text || t.noProfileText}</p>
       </div>
@@ -37,7 +36,7 @@ export default async function About({ params }: { params: Promise<{ locale: stri
       {profile && (
         <>
           <div className="about-grid">
-            <h2>{t.experience}</h2>
+            <h2>{t.experienceTitle}</h2>
             <Markdown>{localize(profile.experience, locale).text}</Markdown>
           </div>
           <div className="about-grid">

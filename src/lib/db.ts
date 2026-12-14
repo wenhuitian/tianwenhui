@@ -1,5 +1,18 @@
 import { MongoClient, ObjectId, type Collection, type Document } from 'mongodb'
-import type { Entry, EntryInput, HeroSlide, ProfileInput, Project, ProjectInput } from './schema'
+import {
+  MAX_WALL_PHOTOS,
+  photoWallSchema,
+  wallPhotoSchema,
+  type Entry,
+  type EntryInput,
+  type EntrySummary,
+  type GuestNote,
+  type GuestNoteInput,
+  type PhotoWallInput,
+  type ProfileInput,
+  type Project,
+  type ProjectInput
+} from './schema'
 
 let clientPromise: Promise<MongoClient> | undefined
 function dbName() {
@@ -73,6 +86,44 @@ export async function getEntry(slug: string, isOwner = false): Promise<Entry | n
   const row = await (await collection('entries')).findOne({ slug, ...(!isOwner ? { status: 'published' } : {}) })
   return row ? serialize<Entry>(row) : null
 }
+// Owner list at /write: every status, newest first, without bodies (they can be 60 KB each).
+export async function listOwnerEntries(): Promise<EntrySummary[]> {
+  const rows = await (
+    await collection('entries')
+  )
+    .find({}, { projection: { body: 0 } })
+    .sort({ updatedAt: -1 })
+    .limit(500)
+    .toArray()
+  return rows.map(row => withFolder(serialize<EntrySummary>(row)))
+}
+// Entries written before folders existed have no folder field.
+function withFolder<T extends { folder?: string }>(entry: T): T & { folder: string } {
+  return { ...entry, folder: entry.folder ?? '' }
+}
+export async function getEntryById(recordId: string): Promise<Entry | null> {
+  const objectId = id(recordId)
+  if (!objectId) return null
+  const row = await (await collection('entries')).findOne({ _id: objectId })
+  return row ? withFolder(serialize<Entry>(row)) : null
+}
+export async function updateEntryContent(
+  recordId: string,
+  value: Pick<EntryInput, 'kind' | 'title' | 'summary' | 'body' | 'folder' | 'cover'>
+) {
+  const objectId = id(recordId)
+  if (!objectId) return false
+  return (
+    (await (await collection('entries')).updateOne({ _id: objectId }, { $set: { ...value, updatedAt: new Date() } }))
+      .matchedCount > 0
+  )
+}
+// Leaves updatedAt alone so unpublishing and publishing again keeps the document's place in public lists.
+export async function setEntryStatus(recordId: string, status: EntryInput['status']) {
+  const objectId = id(recordId)
+  if (!objectId) return false
+  return (await (await collection('entries')).updateOne({ _id: objectId }, { $set: { status } })).matchedCount > 0
+}
 export async function listProjects(isOwner = false): Promise<Project[]> {
   const rows = await (
     await collection('projects')
@@ -100,14 +151,50 @@ export async function saveProfile(profile: ProfileInput) {
     await collection('settings')
   ).updateOne({ key: 'profile' }, { $set: { ...profile, key: 'profile' } }, { upsert: true })
 }
-export async function getHeroSlides(): Promise<HeroSlide[]> {
-  const row = await (await collection('settings')).findOne({ key: 'hero-slides' })
-  return Array.isArray(row?.slides) ? (row.slides as HeroSlide[]) : []
+function shortText(value: unknown) {
+  return typeof value === 'string' ? value.trim().slice(0, 80) : undefined
 }
-export async function saveHeroSlides(slides: HeroSlide[]) {
+// The photo wall replaced the homepage carousel. Until the owner saves the wall once, carousel images
+// saved by earlier versions (settings key "hero-slides") are shown on the wall so uploads are not lost.
+export async function getPhotoWall(): Promise<PhotoWallInput> {
+  const settings = await collection('settings')
+  const row = await settings.findOne({ key: 'photo-wall' })
+  if (row) {
+    const parsed = photoWallSchema.safeParse({ photos: row.photos, fillWithDefaults: row.fillWithDefaults })
+    return parsed.success ? parsed.data : { photos: [], fillWithDefaults: true }
+  }
+  const legacy = await settings.findOne({ key: 'hero-slides' })
+  const slides: Document[] = Array.isArray(legacy?.slides) ? legacy.slides : []
+  const photos = slides
+    .map(slide =>
+      wallPhotoSchema.safeParse({
+        id: slide.id,
+        imageUrl: slide.imageUrl,
+        title: { zh: shortText(slide.title?.zh), en: shortText(slide.title?.en) },
+        focusX: slide.focusX,
+        focusY: slide.focusY,
+        enabled: slide.enabled
+      })
+    )
+    .flatMap(result => (result.success ? [result.data] : []))
+    .slice(0, MAX_WALL_PHOTOS)
+  return { photos, fillWithDefaults: true }
+}
+export async function savePhotoWall(wall: PhotoWallInput) {
   await (
     await collection('settings')
-  ).updateOne({ key: 'hero-slides' }, { $set: { key: 'hero-slides', slides, updatedAt: new Date() } }, { upsert: true })
+  ).updateOne({ key: 'photo-wall' }, { $set: { key: 'photo-wall', ...wall, updatedAt: new Date() } }, { upsert: true })
+}
+export async function countPublishedEntries(): Promise<Partial<Record<Entry['kind'], number>>> {
+  const rows = await (
+    await collection('entries')
+  )
+    .aggregate<{ _id: Entry['kind']; count: number }>([
+      { $match: { status: 'published' } },
+      { $group: { _id: '$kind', count: { $sum: 1 } } }
+    ])
+    .toArray()
+  return Object.fromEntries(rows.map(row => [row._id, row.count]))
 }
 export async function saveEntry(value: EntryInput, recordId?: string) {
   if (recordId) {
@@ -135,7 +222,91 @@ export async function saveProject(value: ProjectInput, recordId?: string) {
   await rows.insertOne({ ...value, createdAt: now, updatedAt: now })
   return true
 }
-export async function deleteRecord(kind: 'entries' | 'projects', recordId: string) {
+export async function deleteRecord(kind: 'entries' | 'projects' | 'guest_notes', recordId: string) {
   const objectId = id(recordId)
   return objectId ? (await (await collection(kind)).deleteOne({ _id: objectId })).deletedCount > 0 : false
+}
+
+function toGuestNote(row: Document): GuestNote {
+  return {
+    id: row._id.toString(),
+    message: row.message,
+    name: row.name ?? '',
+    color: row.color,
+    status: row.status,
+    createdAt: row.createdAt?.toISOString?.() ?? ''
+  }
+}
+export async function listGuestNotes(limit = 40): Promise<GuestNote[]> {
+  const rows = await (
+    await collection('guest_notes')
+  )
+    .find({ status: 'approved' }, { projection: { ipHash: 0 } })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .toArray()
+  return rows.map(toGuestNote)
+}
+// Owner view: notes waiting for review first, newest first inside each group.
+export async function listOwnerGuestNotes(): Promise<GuestNote[]> {
+  const rows = await (
+    await collection('guest_notes')
+  )
+    .find({}, { projection: { ipHash: 0 } })
+    .sort({ status: -1, createdAt: -1 })
+    .limit(300)
+    .toArray()
+  return rows.map(toGuestNote)
+}
+export async function countPendingGuestNotes() {
+  return (await collection('guest_notes')).countDocuments({ status: 'pending' })
+}
+export async function insertGuestNote(note: GuestNoteInput, ipHash: string) {
+  await (await collection('guest_notes')).insertOne({ ...note, status: 'pending', ipHash, createdAt: new Date() })
+}
+export async function setGuestNoteStatus(recordId: string, status: GuestNote['status']) {
+  const objectId = id(recordId)
+  if (!objectId) return false
+  return (await (await collection('guest_notes')).updateOne({ _id: objectId }, { $set: { status } })).matchedCount > 0
+}
+// Counts note submissions per visitor in a rolling window, the same way sign-in attempts are counted.
+export async function takeNoteAttempt(key: string, limit: number, windowMs: number) {
+  const now = new Date()
+  const withinWindow = { $gt: ['$expiresAt', now] }
+  const attempt = await (
+    await database()
+  )
+    .collection<{ _id: string; expiresAt: Date; count: number }>('note_attempts')
+    .findOneAndUpdate(
+      { _id: key },
+      [
+        {
+          $set: {
+            expiresAt: { $cond: [withinWindow, '$expiresAt', new Date(now.getTime() + windowMs)] },
+            count: { $cond: [withinWindow, { $min: [{ $add: ['$count', 1] }, limit + 1] }, 1] }
+          }
+        }
+      ],
+      { upsert: true, returnDocument: 'after' }
+    )
+  return Boolean(attempt && attempt.count <= limit)
+}
+
+// Published entries since a date that may carry a picture (a cover or an image in the body), for the month dial.
+export async function listMonthEntries(since: Date) {
+  const rows = await (
+    await collection('entries')
+  )
+    .find(
+      {
+        status: 'published',
+        createdAt: { $gte: since },
+        $or: [{ cover: { $nin: ['', null] } }, { 'body.zh': /!\[/ }, { 'body.en': /!\[/ }]
+      },
+      { projection: { slug: 1, kind: 1, title: 1, summary: 1, body: 1, cover: 1, createdAt: 1 } }
+    )
+    .sort({ createdAt: -1 })
+    .limit(120)
+    .toArray()
+  return rows.map(row => serialize<Entry>({ cover: '', ...row }))
 }

@@ -19,15 +19,13 @@ export default async function Work({ params }: { params: Promise<{ locale: strin
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">02 / WORK</span>
         <h1 className="page-title">{t.work}</h1>
-        <p>{t.workNotes}</p>
+        <p>{t.workIntro}</p>
       </div>
       <div className="work-sections">
         <section className="work-section">
           <div className="section-heading">
             <div>
-              <span className="section-index">01 / PROJECTS</span>
               <h2>{t.selectedWork}</h2>
             </div>
           </div>
@@ -48,7 +46,6 @@ export default async function Work({ params }: { params: Promise<{ locale: strin
         >
           <div className="section-heading work-documents-heading">
             <div>
-              <span className="section-index">02 / DOCUMENTS</span>
               <h2>{t.workNotes}</h2>
             </div>
           </div>

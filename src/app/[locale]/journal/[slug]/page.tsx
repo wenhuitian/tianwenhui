@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { EntryCard } from '@/components/ContentCard'
 import { Markdown } from '@/components/Markdown'
@@ -51,17 +52,18 @@ export default async function EntryDetail({ params }: Props) {
             className="text-link"
             href={`/${locale}/${sectionPath(entry.kind)}`}
           >
-            ← {t.back}
+            <ArrowLeft
+              size={15}
+              aria-hidden="true"
+            />
+            {t.back}
           </Link>
-          <div
-            className="eyebrow"
-            style={{ marginTop: 50 }}
-          >
-            03 / {t[entry.kind]}
-          </div>
           <h1 className="detail-title">{title.text}</h1>
+          <p className="detail-meta">{t[entry.kind]}</p>
           {(title.isFallback || body.isFallback) && <span className="fallback-note">{t.languageFallback}</span>}
-          <p className="detail-summary">{localize(entry.summary, locale).text}</p>
+          {localize(entry.summary, locale).text && (
+            <p className="detail-summary">{localize(entry.summary, locale).text}</p>
+          )}
           {entry.cover && (
             <img
               className="detail-cover"
@@ -75,8 +77,12 @@ export default async function EntryDetail({ params }: Props) {
           <dl>
             <dt>{t.updated}</dt>
             <dd>{new Date(entry.updatedAt).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US')}</dd>
-            <dt>{t.tags}</dt>
-            <dd>{entry.tags.join(' · ')}</dd>
+            {entry.tags.length > 0 && (
+              <>
+                <dt>{t.tagsLabel}</dt>
+                <dd>{entry.tags.join('，')}</dd>
+              </>
+            )}
           </dl>
         </aside>
       </div>

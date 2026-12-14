@@ -30,8 +30,7 @@ export default async function Journal({ params, searchParams }: Props) {
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">03 / JOURNAL</span>
-        <h1 className="page-title">{t.journal}</h1>
+        <h1 className="page-title">{kind === 'life' ? t.life : kind === 'exploration' ? t.explore : t.journal}</h1>
         <p>{t.introNote}</p>
       </div>
       <div className="filter-bar">
