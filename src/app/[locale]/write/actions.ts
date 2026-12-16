@@ -6,17 +6,31 @@ import { redirect } from 'next/navigation'
 import {
   deleteRecord,
   getEntryById,
+  getProjectById,
   insertEntry,
+  insertProject,
+  nextProjectOrder,
+  reorderProjects,
+  saveExperience,
+  saveProject,
   savePhotoWall,
   saveProfile,
   setEntryStatus,
+  setProjectStatus,
   setGuestNoteStatus,
   updateEntryContent
 } from '../../../lib/db'
 import { readDocumentForm } from '../../../lib/document-form'
 import { copy, isLocale, type Locale } from '../../../lib/i18n'
 import { signUpload, type UploadTarget } from '../../../lib/media'
-import { entrySchema, photoWallSchema, profileSchema, type EntryInput } from '../../../lib/schema'
+import {
+  entrySchema,
+  experienceSchema,
+  photoWallSchema,
+  profileSchema,
+  projectSchema,
+  type EntryInput
+} from '../../../lib/schema'
 import { isUploadFolder, isWriterTarget, writerPath, type UploadFolder, type WriterTarget } from '../../../lib/sections'
 import { isWorkWriter, signInWorkWriter, signOutWorkWriter } from '../../../lib/work-writer-auth'
 
@@ -247,6 +261,130 @@ export async function saveOwnerProfile(locale: Locale, profile: unknown): Promis
     await saveProfile(parsed.data)
   } catch {
     return { error: t.profileSaveError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+// Replaces the whole timeline. Items are sorted by date on the homepage, so their order here does not matter.
+export async function saveOwnerExperience(locale: Locale, value: unknown): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+
+  const parsed = experienceSchema.safeParse(value)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const field = issue?.path.find(part => part === 'org' || part === 'role' || part === 'end' || part === 'start')
+    const message =
+      issue?.message === 'range'
+        ? t.experienceRangeError
+        : field === 'org'
+          ? t.experienceOrgError
+          : field === 'role'
+            ? t.experienceRoleError
+            : field === 'start' || field === 'end'
+              ? t.experienceDateError
+              : t.experienceInvalid
+    return { error: message }
+  }
+  if (new Set(parsed.data.items.map(item => item.id)).size !== parsed.data.items.length)
+    return { error: t.experienceInvalid }
+
+  try {
+    await saveExperience(parsed.data)
+  } catch {
+    return { error: t.experienceSaveError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+// Creates the project on first save and updates it afterwards. The slug and carousel position are kept.
+export async function saveOwnerProject(locale: Locale, projectId: string, value: unknown): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(projectId) || typeof value !== 'object' || value === null) return { error: t.projectInvalid }
+
+  let existing
+  try {
+    existing = await getProjectById(projectId)
+  } catch {
+    return { error: t.projectSaveError }
+  }
+  const parsed = projectSchema.safeParse({
+    ...value,
+    slug: existing?.slug ?? `project-${projectId}`,
+    order: existing?.order ?? 0
+  })
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0]
+    return {
+      error:
+        field === 'links'
+          ? t.projectLinkError
+          : field === 'cover'
+            ? t.projectCoverError
+            : field === 'title'
+              ? t.projectTitleError
+              : t.projectInvalid
+    }
+  }
+
+  try {
+    if (existing) await saveProject(parsed.data, projectId)
+    else await insertProject({ ...parsed.data, order: await nextProjectOrder() }, new ObjectId(projectId))
+  } catch {
+    return { error: t.projectSaveError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+export async function setOwnerProjectStatus(
+  locale: Locale,
+  projectId: string,
+  status: 'published' | 'draft'
+): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(projectId) || (status !== 'published' && status !== 'draft'))
+    return { error: t.documentActionError }
+  try {
+    if (!(await setProjectStatus(projectId, status))) return { error: t.projectMissing }
+  } catch {
+    return { error: t.documentActionError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+export async function deleteOwnerProject(locale: Locale, projectId: string): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (!OBJECT_ID.test(projectId)) return { error: t.documentActionError }
+  try {
+    if (!(await deleteRecord('projects', projectId))) return { error: t.projectMissing }
+  } catch {
+    return { error: t.documentActionError }
+  }
+  refreshPublicPages()
+  return { ok: true }
+}
+
+export async function reorderOwnerProjects(locale: Locale, projectIds: unknown): Promise<SaveState> {
+  const t = text(locale)
+  if (!(await isWorkWriter())) return { error: t.writerSessionExpired }
+  if (
+    !Array.isArray(projectIds) ||
+    projectIds.length > 200 ||
+    !projectIds.every(value => typeof value === 'string' && OBJECT_ID.test(value)) ||
+    new Set(projectIds).size !== projectIds.length
+  )
+    return { error: t.documentActionError }
+  try {
+    await reorderProjects(projectIds)
+  } catch {
+    return { error: t.documentActionError }
   }
   refreshPublicPages()
   return { ok: true }

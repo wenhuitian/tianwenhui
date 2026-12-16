@@ -47,11 +47,13 @@ Without MongoDB, public pages remain available and show empty states for project
 
 站主工具只在 `/zh/write`（或 `/en/write`）中，公开页面没有入口，需要手动输入地址。用站主账号登录后有四个标签页：
 
-- 「写文档」：选择发布到「工作」「生活」或「探索」，用中文和 English 两栏分别填写标题、摘要和 Markdown 正文（至少填一种语言），可选填文件夹和封面图，并插入图片。图片会在浏览器中缩小到长边 2560 px 并转为 WebP，再直接上传到 Cloudinary；也可以把图片粘贴或拖入正文。
+- 「写文档」：选择分类「工作」「生活」或「探索」，用中文和 English 两栏分别填写标题、摘要和 Markdown 正文（至少填一种语言），可选填文件夹和封面图，并插入图片。图片会在浏览器中缩小到长边 2560 px 并转为 WebP，再直接上传到 Cloudinary；也可以把图片粘贴或拖入正文。
 - 「文档管理」（`?view=documents`）：按文件夹分组列出所有文档。可以编辑（`?view=documents&id=<文档 id>`，链接地址保持不变）、下线（转为草稿，公开页面不可见，可重新发布）或二次确认后彻底删除。文件夹只用于后台分组，公开页面不显示。
+- 「经历」（`?view=experience`）：编辑首页经历时间轴。每段经历有中英文机构名和职位、logo（可上传）、开始年月、结束年月或「至今」、中英文 Markdown 描述、机构链接和是否显示；可开启末尾的「更多」节点。首页自动按时间排序，改完点「保存经历」生效。
+- 「项目」（`?view=projects`）：列出全部项目（含草稿），可以上下移动调整首页轮播顺序、发布或下线、删除。编辑页（`?view=projects&id=<项目 id>`）填写中英文名称、简介、详细介绍、职责、成果，以及封面、标签、链接和时间。点首页轮播中间的卡片会在新标签页打开第一个链接；没有链接时打开 `/[locale]/projects/<slug>`。
 - 「照片墙」（`?view=wall`）：见下文。
 - 「访客便签」（`?view=notes`）：审核访客在首页便签墙留下的便签，见下文。
-- 「个人资料」（`?view=profile`）：编辑中英文的姓名、头衔、简介、经历、兴趣和最多 10 个联系方式，保存后首页、关于页和联系页立即更新。
+- 「个人资料」（`?view=profile`）：编辑中英文的姓名、头衔、简介、联系版块的介绍文字和最多 10 个联系方式，保存后首页和联系页立即更新。联系方式可以填网址（可省略 https://）、邮箱地址、电话号码或账号（如微信号）：邮箱会变成发邮件的链接，账号显示为文字，访客点一下即可复制。只拒绝 https/http/mailto/tel 以外的协议，比如 `javascript:`。
 
 站主写作需要 MongoDB 用户具备对 `entries`、`settings`、`login_attempts`、`guest_notes` 和 `note_attempts` 的写权限。
 
@@ -83,17 +85,29 @@ unset writer_password
 - Markdown disables raw HTML and is sanitized.
 - Images can use existing public URLs, including Cloudinary URLs.
 
+## 首页结构 / Homepage Sections
+
+首页从上到下是：首屏、经历、项目、这一年（12 个月转盘）、文档、便签墙、联系。顶部导航是「经历 / 项目 / 文档 / 联系」，点一下滚到对应版块，当前版块有下划线，页头下方的细线显示阅读进度。还没有内容的经历、项目、文档版块不会出现在首页和导航里。
+
+- 经历：电脑上是按「至今」和结束年份分组的 logo 时间轴，点 logo（或用左右方向键）切换下方的详情卡片；手机上是一列可展开的卡片，同一时间只展开一张。
+- 项目：3D 卡片轮播，可以拖动、在触控板上左右滑、用方向键或点圆点浏览，点两侧的卡片会转到中间。
+- 文档：最新 6 篇文档，可按「工作 / 生活 / 探索」筛选，「查看全部」进入 `/[locale]/journal`。
+
+旧地址会自动跳转：`/[locale]/work` 到首页项目版块，`/[locale]/work/<slug>` 到 `/[locale]/projects/<slug>`。
+
+The homepage runs hero, experience, projects, the 12-month dial, documents, the note wall and contact. Header links scroll to Experience, Projects, Documents and Contact; sections without content are hidden. Experience is a logo timeline grouped by era on wide screens and an accordion on phones; projects are a looping 3D carousel. `/work` redirects to the projects section and `/work/<slug>` to `/projects/<slug>`.
+
 ## 照片墙开场 / Photo Wall Intro
 
 每个浏览器标签页第一次打开首页时，会播放约 3 秒的 3D 照片墙：照片从远处飞入拼成错落的整屏照片墙，停留片刻后向四周散开，露出首页。右下角可以跳过（也可按 Esc），导航栏的照片墙按钮可以重播。系统开启「减少动态效果」时不播放。网站有深色（黑底）和浅色（白底）两种主题，默认深色，导航栏可以切换并记住选择。
 
-站主登录后打开 `/[locale]/write?view=wall`（旧地址 `?view=hero` 会自动打开这里），可以添加最多 24 张照片，上传到 Cloudinary 的 `personal-archive/wall` 目录，调整顺序、焦点、图片说明，隐藏或删除。排在前面的照片放进大格子，第一张也会显示在首页右侧的卡片上。照片不够时用系统照片补齐，也可以关掉补齐，让自己的照片重复填满。以前保存的首页轮播图会自动出现在照片墙里，直到第一次保存照片墙。
+站主登录后打开 `/[locale]/write?view=wall`，可以添加最多 24 张照片，上传到 Cloudinary 的 `personal-archive/wall` 目录，调整顺序、焦点、图片说明，隐藏或删除。排在前面的照片放进大格子，第一张也会显示在首页右侧的卡片上。照片不够时用系统照片补齐，也可以关掉补齐，让自己的照片重复填满。
 
-系统照片是 22 张公有领域图片（CC0 照片和大都会艺术博物馆开放获取的名画），放在 `public/photo-wall/`，来源和许可写在 `src/lib/photo-wall-defaults.ts`。标题字体 Bodoni Moda 以 SIL OFL 1.1 许可随项目放在 `public/fonts/`，中文标题使用系统宋体。
+系统照片是 22 张公有领域图片（CC0 照片和大都会艺术博物馆开放获取的名画），放在 `public/photo-wall/`，来源和许可写在 `src/lib/photo-wall-defaults.ts`。字体和参考网站 erdun.me 一致：标题用 Space Grotesk，正文用 Inter，导航和小标签用 IBM Plex Mono，中文用 Noto Sans SC，都以 SIL OFL 1.1 许可放在 `public/fonts/`（`src/app/fonts.css` 里是 @font-face）。Noto Sans SC 拆成 101 个按字符范围划分的小文件，页面只下载用到的那几个。
 
 The first visit to the homepage in each browser tab plays a 3-second 3D photo wall that assembles, holds and breaks apart to reveal the page. It can be skipped (button or Esc), replayed from the header, and is skipped when reduced motion is preferred. The site is dark by default; visitors can switch to the light theme, and the choice is remembered.
 
-Owners manage the wall at `/[locale]/write?view=wall` (`?view=hero` redirects there): up to 24 photos uploaded to the Cloudinary folder `personal-archive/wall`, ordered, captioned and focused. Built-in public-domain photos in `public/photo-wall/` fill the remaining places unless that option is turned off. Photos saved by the old homepage carousel appear on the wall until it is first saved.
+Owners manage the wall at `/[locale]/write?view=wall`: up to 24 photos uploaded to the Cloudinary folder `personal-archive/wall`, ordered, captioned and focused. Built-in public-domain photos in `public/photo-wall/` fill the remaining places unless that option is turned off.
 
 ## 首页的小玩法 / Homepage Extras
 

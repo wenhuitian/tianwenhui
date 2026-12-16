@@ -19,8 +19,7 @@ describe('content validation', () => {
     summary: {},
     body: { zh: '正文' },
     tags: [],
-    cover: '',
-    featured: false
+    cover: ''
   }
   it('allows a complete single-language private note', () => {
     expect(entrySchema.safeParse(entry).success).toBe(true)

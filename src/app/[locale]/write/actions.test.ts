@@ -5,6 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   deleteRecord,
   getEntryById,
+  getProjectById,
+  insertProject,
+  nextProjectOrder,
+  reorderProjects,
+  saveExperience,
+  saveProject,
+  setProjectStatus,
   setGuestNoteStatus,
   insertEntry,
   savePhotoWall,
@@ -19,6 +26,11 @@ import { isWorkWriter } from '../../../lib/work-writer-auth'
 import {
   createUploadTarget,
   deleteDocument,
+  deleteOwnerProject,
+  reorderOwnerProjects,
+  saveOwnerExperience,
+  saveOwnerProject,
+  setOwnerProjectStatus,
   deleteGuestNote,
   setGuestNoteState,
   publish,
@@ -31,6 +43,13 @@ import {
 vi.mock('../../../lib/db', () => ({
   deleteRecord: vi.fn(),
   getEntryById: vi.fn(),
+  getProjectById: vi.fn(),
+  insertProject: vi.fn(),
+  nextProjectOrder: vi.fn(),
+  reorderProjects: vi.fn(),
+  saveExperience: vi.fn(),
+  saveProject: vi.fn(),
+  setProjectStatus: vi.fn(),
   insertEntry: vi.fn(),
   savePhotoWall: vi.fn(),
   saveProfile: vi.fn(),
@@ -58,7 +77,6 @@ const entry = {
   summary: { en: '' },
   body: { en: body },
   cover: '',
-  featured: false,
   tags: [],
   folder: ''
 }
@@ -358,8 +376,6 @@ describe('saving the profile', () => {
     name: { zh: '示例姓名', en: 'Example Name' },
     headline: { zh: '前端工程师', en: '' },
     bio: { zh: '简介', en: '' },
-    experience: { zh: '', en: '' },
-    interests: { zh: '', en: '' },
     contacts: [
       { label: 'GitHub', url: 'https://github.com/example' },
       { label: 'Email', url: 'mailto:me@example.com' }
@@ -374,12 +390,24 @@ describe('saving the profile', () => {
 
   it('stores the profile and refreshes public pages', async () => {
     await expect(saveOwnerProfile('en', profile)).resolves.toEqual({ ok: true })
-    expect(saveProfile).toHaveBeenCalledWith(profile)
+    expect(saveProfile).toHaveBeenCalledWith({ ...profile, contactIntro: {} })
     expect(revalidatePath).toHaveBeenCalledWith('/', 'layout')
+  })
+
+  it('accepts a plain email address, a domain and a WeChat ID', async () => {
+    const contacts = [
+      { label: 'Email', url: 'me@example.com' },
+      { label: 'GitHub', url: 'github.com/example' },
+      { label: '微信', url: 'wxid_example' }
+    ]
+    await expect(saveOwnerProfile('en', { ...profile, contacts })).resolves.toEqual({ ok: true })
+    expect(vi.mocked(saveProfile).mock.calls[0][0].contacts).toEqual(contacts)
   })
 
   it.each([
     ['a contact without a label', { ...profile, contacts: [{ label: '', url: 'https://example.com' }] }],
+    ['a contact without a value', { ...profile, contacts: [{ label: 'x', url: '  ' }] }],
+    ['a data link', { ...profile, contacts: [{ label: 'x', url: 'data:text/html,hi' }] }],
     ['a script link', { ...profile, contacts: [{ label: 'x', url: 'javascript:alert(1)' }] }],
     [
       'more than 10 contacts',
@@ -429,5 +457,136 @@ describe('reviewing visitor notes', () => {
   it('reports a note that no longer exists', async () => {
     vi.mocked(setGuestNoteStatus).mockResolvedValue(false)
     await expect(setGuestNoteState('en', noteId, 'approved')).resolves.toEqual({ error: copy.en.noteMissing })
+  })
+})
+
+describe('saving the experience timeline', () => {
+  const role = {
+    id: 'dji',
+    org: { zh: '大疆创新', en: 'DJI' },
+    role: { zh: '高级 AI 解决方案架构师', en: 'Senior AI Solutions Architect' },
+    logo: '',
+    start: '2026-11',
+    end: '',
+    description: { zh: '做业财数据平台。', en: '' },
+    link: 'https://www.dji.com/',
+    enabled: true
+  }
+  const timeline = { items: [role], more: { enabled: true, description: { zh: '其他经历' } } }
+
+  it('refuses a visitor', async () => {
+    vi.mocked(isWorkWriter).mockResolvedValue(false)
+    await expect(saveOwnerExperience('zh', timeline)).resolves.toEqual({ error: copy.zh.writerSessionExpired })
+    expect(saveExperience).not.toHaveBeenCalled()
+  })
+
+  it('stores the timeline and refreshes public pages', async () => {
+    await expect(saveOwnerExperience('zh', timeline)).resolves.toEqual({ ok: true })
+    expect(saveExperience).toHaveBeenCalledWith(timeline)
+    expect(revalidatePath).toHaveBeenCalledWith('/', 'layout')
+  })
+
+  it.each([
+    ['an end before the start', { end: '2026-01' }, copy.zh.experienceRangeError],
+    ['a missing organisation', { org: {} }, copy.zh.experienceOrgError],
+    ['a missing role', { role: { zh: '' } }, copy.zh.experienceRoleError],
+    ['a malformed start', { start: '2026/11' }, copy.zh.experienceDateError]
+  ])('explains %s', async (_label, patch, message) => {
+    await expect(saveOwnerExperience('zh', { ...timeline, items: [{ ...role, ...patch }] })).resolves.toEqual({
+      error: message
+    })
+    expect(saveExperience).not.toHaveBeenCalled()
+  })
+
+  it('rejects duplicate ids', async () => {
+    await expect(saveOwnerExperience('zh', { ...timeline, items: [role, role] })).resolves.toEqual({
+      error: copy.zh.experienceInvalid
+    })
+  })
+})
+
+describe('managing projects', () => {
+  const projectId = new ObjectId().toHexString()
+  const draft = {
+    status: 'published',
+    title: { zh: 'ClaimIt', en: 'ClaimIt' },
+    summary: { zh: '购后价保智能体' },
+    body: { zh: '正文' },
+    role: {},
+    outcome: {},
+    cover: '',
+    tags: ['AI', 'Next.js'],
+    links: ['https://claimitai.vercel.app/'],
+    date: '2026.06'
+  }
+
+  it('refuses a visitor', async () => {
+    vi.mocked(isWorkWriter).mockResolvedValue(false)
+    await expect(saveOwnerProject('zh', projectId, draft)).resolves.toEqual({ error: copy.zh.writerSessionExpired })
+    await expect(reorderOwnerProjects('zh', [projectId])).resolves.toEqual({ error: copy.zh.writerSessionExpired })
+    expect(insertProject).not.toHaveBeenCalled()
+    expect(reorderProjects).not.toHaveBeenCalled()
+  })
+
+  it('creates a new project at the end of the carousel with a stable slug', async () => {
+    vi.mocked(getProjectById).mockResolvedValue(null)
+    vi.mocked(nextProjectOrder).mockResolvedValue(4)
+    await expect(saveOwnerProject('zh', projectId, draft)).resolves.toEqual({ ok: true })
+    expect(insertProject).toHaveBeenCalledWith(
+      { ...draft, slug: `project-${projectId}`, order: 4 },
+      new ObjectId(projectId)
+    )
+  })
+
+  it('updates an existing project and keeps its slug and position', async () => {
+    vi.mocked(getProjectById).mockResolvedValue({
+      ...draft,
+      status: 'draft',
+      slug: 'claimit',
+      order: 2,
+      id: projectId,
+      createdAt: '',
+      updatedAt: ''
+    } as never)
+    await expect(saveOwnerProject('zh', projectId, { ...draft, date: '2026.07' })).resolves.toEqual({ ok: true })
+    expect(saveProject).toHaveBeenCalledWith({ ...draft, date: '2026.07', slug: 'claimit', order: 2 }, projectId)
+    expect(insertProject).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a project without a title', { title: { zh: '', en: '' } }, copy.zh.projectTitleError],
+    ['a script link', { links: ['javascript:alert(1)'] }, copy.zh.projectLinkError],
+    ['a cover that is not a web image', { cover: 'file:///a.png' }, copy.zh.projectCoverError]
+  ])('explains %s', async (_label, patch, message) => {
+    vi.mocked(getProjectById).mockResolvedValue(null)
+    await expect(saveOwnerProject('zh', projectId, { ...draft, ...patch })).resolves.toEqual({ error: message })
+    expect(insertProject).not.toHaveBeenCalled()
+  })
+
+  it('rejects a malformed project id', async () => {
+    await expect(saveOwnerProject('zh', 'nope', draft)).resolves.toEqual({ error: copy.zh.projectInvalid })
+  })
+
+  it('publishes, unpublishes and deletes', async () => {
+    vi.mocked(setProjectStatus).mockResolvedValue(true)
+    vi.mocked(deleteRecord).mockResolvedValue(true)
+    await expect(setOwnerProjectStatus('zh', projectId, 'draft')).resolves.toEqual({ ok: true })
+    expect(setProjectStatus).toHaveBeenCalledWith(projectId, 'draft')
+    await expect(deleteOwnerProject('zh', projectId)).resolves.toEqual({ ok: true })
+    expect(deleteRecord).toHaveBeenCalledWith('projects', projectId)
+  })
+
+  it('saves a new carousel order', async () => {
+    const second = new ObjectId().toHexString()
+    vi.mocked(reorderProjects).mockResolvedValue(true)
+    await expect(reorderOwnerProjects('zh', [second, projectId])).resolves.toEqual({ ok: true })
+    expect(reorderProjects).toHaveBeenCalledWith([second, projectId])
+  })
+
+  it('refuses a malformed order', async () => {
+    await expect(reorderOwnerProjects('zh', [projectId, projectId])).resolves.toEqual({
+      error: copy.zh.documentActionError
+    })
+    await expect(reorderOwnerProjects('zh', 'all')).resolves.toEqual({ error: copy.zh.documentActionError })
   })
 })

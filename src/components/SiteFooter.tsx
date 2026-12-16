@@ -18,7 +18,6 @@ export function SiteFooter({ locale, name }: { locale: Locale; name?: string }) 
         </span>
         <BuddyToggle locale={locale} />
         <nav aria-label={locale === 'zh' ? '页脚导航' : 'Footer'}>
-          <Link href={`/${locale}/about`}>{t.about}</Link>
           <Link href={`/${locale}/contact`}>{t.contact}</Link>
         </nav>
       </div>

@@ -19,7 +19,8 @@ export default async function Journal({ params, searchParams }: Props) {
       /* Database unavailable */
     }
   const tags = Array.from(new Set(all.flatMap(item => item.tags))).slice(0, 25)
-  const kinds = ['all', 'skill', 'tool', 'exploration', 'life'] as const
+  const kinds = ['all', 'work', 'life', 'exploration'] as const
+  const kindLabel = { all: t.all, work: t.work, life: t.life, exploration: t.explore } as const
   function href(nextKind?: string, nextTag?: string) {
     const query = new URLSearchParams()
     if (nextKind && nextKind !== 'all') query.set('kind', nextKind)
@@ -30,8 +31,8 @@ export default async function Journal({ params, searchParams }: Props) {
   return (
     <>
       <div className="page-heading">
-        <h1 className="page-title">{kind === 'life' ? t.life : kind === 'exploration' ? t.explore : t.journal}</h1>
-        <p>{t.introNote}</p>
+        <h1 className="page-title">{t.documentsTitle}</h1>
+        <p>{t.documentsIntro}</p>
       </div>
       <div className="filter-bar">
         <div className="filter-tabs">
@@ -41,7 +42,7 @@ export default async function Journal({ params, searchParams }: Props) {
               className={(kind || 'all') === item ? 'active' : ''}
               href={href(item, tag)}
             >
-              {t[item]}
+              {kindLabel[item]}
             </Link>
           ))}
         </div>

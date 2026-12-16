@@ -2,10 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { LayoutGrid, Menu, Moon, Sun, X } from 'lucide-react'
 import { INTRO_REPLAY_EVENT, INTRO_REPLAY_KEY, THEME_KEY } from '@/lib/client-keys'
 import { copy, type Locale } from '@/lib/i18n'
+import type { HomeSectionFlags } from '@/lib/public'
+import { HOME_SECTIONS, type HomeSection } from '@/lib/sections'
 
 type Theme = 'light' | 'dark'
 
@@ -29,7 +31,20 @@ function storedTheme(): Theme | null {
   }
 }
 
-export function SiteHeader({ locale, name }: { locale: Locale; name?: string }) {
+// The section whose top has passed 35% of the viewport; the last one once the page is scrolled to the end.
+function sectionInView(ids: HomeSection[]): HomeSection | null {
+  const line = window.innerHeight * 0.35
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4
+  let current: HomeSection | null = null
+  for (const id of ids) {
+    const element = document.getElementById(id)
+    if (!element) continue
+    if (atEnd || element.getBoundingClientRect().top <= line) current = id
+  }
+  return current
+}
+
+export function SiteHeader({ locale, name, sections }: { locale: Locale; name?: string; sections: HomeSectionFlags }) {
   const t = copy[locale]
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -37,6 +52,31 @@ export function SiteHeader({ locale, name }: { locale: Locale; name?: string }) 
   const [isOpen, setOpen] = useState(false)
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => 'dark' as Theme)
   const isHome = pathname === `/${locale}`
+  const [inView, setInView] = useState<HomeSection | null>(null)
+  const shown = HOME_SECTIONS.filter(id => id === 'contact' || sections[id])
+  const shownKey = shown.join(',')
+
+  // The current section on the homepage.
+  useEffect(() => {
+    if (!isHome) return
+    const ids = shownKey.split(',') as HomeSection[]
+    let frame = 0
+    function update() {
+      frame = 0
+      setInView(sectionInView(ids))
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    schedule()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [isHome, shownKey])
 
   // The boot script already set data-theme; this re-applies it after React's dev remounts.
   // The site is dark until the visitor picks the light theme.
@@ -68,21 +108,21 @@ export function SiteHeader({ locale, name }: { locale: Locale; name?: string }) 
     router.push(`/${locale}`)
   }
 
-  const links = [
-    { path: '', label: t.home, active: isHome },
-    { path: 'work', label: t.work, active: pathname.startsWith(`/${locale}/work`) },
-    {
-      path: 'journal?kind=life',
-      label: t.life,
-      active: pathname === `/${locale}/journal` && searchParams.get('kind') === 'life'
-    },
-    {
-      path: 'journal?kind=exploration',
-      label: t.explore,
-      active: pathname === `/${locale}/journal` && searchParams.get('kind') === 'exploration'
-    },
-    { path: 'contact', label: t.contact, active: pathname === `/${locale}/contact` }
-  ]
+  // Off the homepage, a link is current when the page belongs to that section.
+  const pageSection: HomeSection | null = pathname.startsWith(`/${locale}/journal`)
+    ? 'documents'
+    : pathname.startsWith(`/${locale}/projects`)
+      ? 'projects'
+      : pathname === `/${locale}/contact`
+        ? 'contact'
+        : null
+  const current = isHome ? inView : pageSection
+  const labels: Record<HomeSection, string> = {
+    experience: t.experienceTitle,
+    projects: t.projectsTitle,
+    documents: t.documentsTitle,
+    contact: t.contact
+  }
   const other = locale === 'zh' ? 'en' : 'zh'
   const query = searchParams.toString()
   const otherPath = `${pathname.replace(/^\/(zh|en)/, `/${other}`)}${query ? `?${query}` : ''}`
@@ -112,14 +152,14 @@ export function SiteHeader({ locale, name }: { locale: Locale; name?: string }) 
           className={isOpen ? 'nav-links is-open' : 'nav-links'}
           aria-label={locale === 'zh' ? '主导航' : 'Main navigation'}
         >
-          {links.map(link => (
+          {shown.map(id => (
             <Link
-              key={link.path}
+              key={id}
               onClick={() => setOpen(false)}
-              aria-current={link.active ? 'page' : undefined}
-              href={`/${locale}${link.path ? `/${link.path}` : ''}`}
+              aria-current={current === id ? (isHome ? 'location' : 'page') : undefined}
+              href={`/${locale}#${id}`}
             >
-              {link.label}
+              {labels[id]}
             </Link>
           ))}
         </nav>

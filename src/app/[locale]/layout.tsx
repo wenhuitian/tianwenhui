@@ -7,14 +7,16 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { getProfile } from '@/lib/db'
 import { isLocale, localize } from '@/lib/i18n'
 import { INTRO_SEEN_KEY, THEME_KEY } from '@/lib/client-keys'
+import { homeSectionFlags } from '@/lib/public'
+import '../fonts.css'
 import '../globals.css'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
-  title: { default: 'Personal Archive', template: '%s · Personal Archive' },
+  title: { default: 'wenhui', template: '%s · wenhui' },
   description: 'A personal archive of work, tools, learning and life.',
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
-  openGraph: { type: 'website', title: 'Personal Archive', description: 'Work, tools, learning and life.' }
+  openGraph: { type: 'website', title: 'wenhui', description: 'Work, tools, learning and life.' }
 }
 export const viewport: Viewport = { themeColor: '#000000' }
 
@@ -31,13 +33,12 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params
   if (!isLocale(locale)) notFound()
-  let name = ''
-  if (process.env.MONGODB_URI)
-    try {
-      name = localize((await getProfile())?.name, locale).text
-    } catch {
-      /* Site remains available during an outage. */
-    }
+  const [profile, sections] = await Promise.all([
+    process.env.MONGODB_URI ? getProfile().catch(() => null) : null,
+    homeSectionFlags()
+  ])
+  // The site stays available during a database outage, just without the owner's name.
+  const name = localize(profile?.name, locale).text
   return (
     <html
       lang={locale === 'zh' ? 'zh-CN' : 'en'}
@@ -46,18 +47,23 @@ export default async function LocaleLayout({
     >
       <head>
         <InlineScript html={BOOT_SCRIPT} />
-        <link
-          rel="preload"
-          href="/fonts/bodoni-moda-latin-wght-normal.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin=""
-        />
+        {/* The Latin faces show up on every page; Chinese slices load on demand through unicode-range. */}
+        {['inter-latin-wght-normal', 'space-grotesk-latin-wght-normal'].map(file => (
+          <link
+            key={file}
+            rel="preload"
+            href={`/fonts/${file}.woff2`}
+            as="font"
+            type="font/woff2"
+            crossOrigin=""
+          />
+        ))}
       </head>
       <body>
         <SiteHeader
           locale={locale}
           name={name}
+          sections={sections}
         />
         <main
           id="main"

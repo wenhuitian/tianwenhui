@@ -13,7 +13,6 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('MongoDB content visibility', () 
     body: { zh: '正文' },
     tags: ['test'],
     cover: '',
-    featured: false,
     folder: ''
   }
 

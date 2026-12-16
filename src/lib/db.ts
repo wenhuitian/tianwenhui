@@ -1,11 +1,11 @@
 import { MongoClient, ObjectId, type Collection, type Document } from 'mongodb'
 import {
-  MAX_WALL_PHOTOS,
+  experienceSchema,
   photoWallSchema,
-  wallPhotoSchema,
   type Entry,
   type EntryInput,
   type EntrySummary,
+  type ExperienceInput,
   type GuestNote,
   type GuestNoteInput,
   type PhotoWallInput,
@@ -54,7 +54,7 @@ export async function ensureIndexes() {
       ]),
     db
       .collection('projects')
-      .createIndexes([{ key: { slug: 1 }, unique: true }, { key: { status: 1, featured: -1, updatedAt: -1 } }])
+      .createIndexes([{ key: { slug: 1 }, unique: true }, { key: { status: 1, order: 1, updatedAt: -1 } }])
   ])
 }
 export function entryVisibilityFilter(options: { privateOnly?: boolean; all?: boolean }): Document {
@@ -77,7 +77,7 @@ export async function listEntries(
     await collection('entries')
   )
     .find(filter)
-    .sort({ featured: -1, updatedAt: -1 })
+    .sort({ updatedAt: -1 })
     .limit(Math.min(options.limit ?? 100, 100))
     .toArray()
   return rows.map(row => serialize<Entry>(row))
@@ -129,7 +129,7 @@ export async function listProjects(isOwner = false): Promise<Project[]> {
     await collection('projects')
   )
     .find(isOwner ? {} : { status: 'published' })
-    .sort({ featured: -1, updatedAt: -1 })
+    .sort({ order: 1, updatedAt: -1 })
     .limit(100)
     .toArray()
   return rows.map(row => serialize<Project>(row))
@@ -151,34 +151,11 @@ export async function saveProfile(profile: ProfileInput) {
     await collection('settings')
   ).updateOne({ key: 'profile' }, { $set: { ...profile, key: 'profile' } }, { upsert: true })
 }
-function shortText(value: unknown) {
-  return typeof value === 'string' ? value.trim().slice(0, 80) : undefined
-}
-// The photo wall replaced the homepage carousel. Until the owner saves the wall once, carousel images
-// saved by earlier versions (settings key "hero-slides") are shown on the wall so uploads are not lost.
+// Until the owner saves the wall, it has no photos of its own and shows only the built-in ones.
 export async function getPhotoWall(): Promise<PhotoWallInput> {
-  const settings = await collection('settings')
-  const row = await settings.findOne({ key: 'photo-wall' })
-  if (row) {
-    const parsed = photoWallSchema.safeParse({ photos: row.photos, fillWithDefaults: row.fillWithDefaults })
-    return parsed.success ? parsed.data : { photos: [], fillWithDefaults: true }
-  }
-  const legacy = await settings.findOne({ key: 'hero-slides' })
-  const slides: Document[] = Array.isArray(legacy?.slides) ? legacy.slides : []
-  const photos = slides
-    .map(slide =>
-      wallPhotoSchema.safeParse({
-        id: slide.id,
-        imageUrl: slide.imageUrl,
-        title: { zh: shortText(slide.title?.zh), en: shortText(slide.title?.en) },
-        focusX: slide.focusX,
-        focusY: slide.focusY,
-        enabled: slide.enabled
-      })
-    )
-    .flatMap(result => (result.success ? [result.data] : []))
-    .slice(0, MAX_WALL_PHOTOS)
-  return { photos, fillWithDefaults: true }
+  const row = await (await collection('settings')).findOne({ key: 'photo-wall' })
+  const parsed = photoWallSchema.safeParse({ photos: row?.photos ?? [], fillWithDefaults: row?.fillWithDefaults })
+  return parsed.success ? parsed.data : { photos: [], fillWithDefaults: true }
 }
 export async function savePhotoWall(wall: PhotoWallInput) {
   await (
@@ -210,6 +187,46 @@ export async function saveEntry(value: EntryInput, recordId?: string) {
 export async function insertEntry(value: EntryInput, recordId = new ObjectId()) {
   const now = new Date()
   await (await collection('entries')).insertOne({ ...value, _id: recordId, createdAt: now, updatedAt: now })
+}
+export async function getProjectById(recordId: string): Promise<Project | null> {
+  const objectId = id(recordId)
+  if (!objectId) return null
+  const row = await (await collection('projects')).findOne({ _id: objectId })
+  return row ? serialize<Project>({ order: 0, ...row }) : null
+}
+export async function countPublishedProjects() {
+  return (await collection('projects')).countDocuments({ status: 'published' })
+}
+// New projects go to the end of the carousel.
+export async function nextProjectOrder() {
+  const [last] = await (
+    await collection('projects')
+  )
+    .find({}, { projection: { order: 1 } })
+    .sort({ order: -1 })
+    .limit(1)
+    .toArray()
+  return typeof last?.order === 'number' ? last.order + 1 : 0
+}
+export async function insertProject(value: ProjectInput, recordId: ObjectId) {
+  const now = new Date()
+  await (await collection('projects')).insertOne({ ...value, _id: recordId, createdAt: now, updatedAt: now })
+}
+export async function setProjectStatus(recordId: string, status: ProjectInput['status']) {
+  const objectId = id(recordId)
+  if (!objectId) return false
+  return (await (await collection('projects')).updateOne({ _id: objectId }, { $set: { status } })).matchedCount > 0
+}
+// Saves the carousel order: the first id gets 0, the next 1, and so on.
+export async function reorderProjects(recordIds: string[]) {
+  const ids = recordIds.map(id)
+  if (ids.some(objectId => !objectId)) return false
+  const rows = await collection('projects')
+  if (ids.length)
+    await rows.bulkWrite(
+      ids.map((objectId, index) => ({ updateOne: { filter: { _id: objectId! }, update: { $set: { order: index } } } }))
+    )
+  return true
 }
 export async function saveProject(value: ProjectInput, recordId?: string) {
   const rows = await collection('projects')
@@ -309,4 +326,18 @@ export async function listMonthEntries(since: Date) {
     .limit(120)
     .toArray()
   return rows.map(row => serialize<Entry>({ cover: '', ...row }))
+}
+
+export async function getExperience(): Promise<ExperienceInput> {
+  const row = await (await collection('settings')).findOne({ key: 'experience' })
+  const parsed = experienceSchema.safeParse({
+    items: row?.items ?? [],
+    more: row?.more ?? { enabled: false, description: {} }
+  })
+  return parsed.success ? parsed.data : { items: [], more: { enabled: false, description: {} } }
+}
+export async function saveExperience(value: ExperienceInput) {
+  await (
+    await collection('settings')
+  ).updateOne({ key: 'experience' }, { $set: { key: 'experience', ...value, updatedAt: new Date() } }, { upsert: true })
 }

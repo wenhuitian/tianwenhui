@@ -14,16 +14,16 @@ const MAX_THROW = 1600
 // Things the buddy can stand on: cards, photos and list rows across the site.
 const PERCHES = [
   '.latest-card',
+  '.exp-panel',
+  '.exp-acc-item',
+  '.coverflow-card.is-center',
   '.dial-controls',
-  '.curiosity',
   '.note-card',
   '.guest-note',
   '.guest-form',
   '.content-card',
-  '.project-card',
-  '.work-document-card',
-  '.contact-list a',
-  '.home-contact-links a',
+  '.contact-card',
+  '.contact-tile',
   '.detail-cover',
   '.document-folder-group',
   '.wall-editor'

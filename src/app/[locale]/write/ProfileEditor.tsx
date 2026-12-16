@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { copy, locales, type Locale } from '@/lib/i18n'
+import { CONTACT_VALUE_MAX, isSafeContactValue } from '@/lib/contact'
 import type { ProfileInput } from '@/lib/schema'
 import { saveOwnerProfile } from './actions'
 
@@ -11,14 +12,12 @@ const TEXT_FIELDS = [
   { key: 'name', label: 'profileName', maxLength: 80 },
   { key: 'headline', label: 'profileHeadline', maxLength: 160 }
 ] as const
-const MARKDOWN_FIELDS = [
-  { key: 'bio', label: 'profileBio' },
-  { key: 'experience', label: 'profileExperience' },
-  { key: 'interests', label: 'profileInterests' }
-] as const
+const MARKDOWN_FIELDS = [{ key: 'bio', label: 'profileBio' }] as const
+const INTRO_FIELD = { key: 'contactIntro', label: 'profileContactIntro' } as const
 const LANGUAGE_LABELS = { zh: 'languageZh', en: 'languageEn' } as const
 
-type LocalizedKey = (typeof TEXT_FIELDS)[number]['key'] | (typeof MARKDOWN_FIELDS)[number]['key']
+type LocalizedKey =
+  (typeof TEXT_FIELDS)[number]['key'] | (typeof MARKDOWN_FIELDS)[number]['key'] | (typeof INTRO_FIELD)['key']
 // Each contact gets a stable client-side key so reordering keeps focus and input state on the right row.
 type ContactRow = { key: string; label: string; url: string }
 type Draft = Pick<ProfileInput, LocalizedKey> & { contacts: ContactRow[] }
@@ -33,8 +32,7 @@ function draftFrom(profile: ProfileInput | null): Draft {
     name: { ...empty, ...profile?.name },
     headline: { ...empty, ...profile?.headline },
     bio: { ...empty, ...profile?.bio },
-    experience: { ...empty, ...profile?.experience },
-    interests: { ...empty, ...profile?.interests },
+    contactIntro: { ...empty, ...profile?.contactIntro },
     contacts: (profile?.contacts ?? []).map(contact => ({ ...contact, key: rowKey() }))
   }
 }
@@ -52,8 +50,7 @@ function toProfile(draft: Draft): ProfileInput {
     name: trim(draft.name, false),
     headline: trim(draft.headline, false),
     bio: trim(draft.bio, true),
-    experience: trim(draft.experience, true),
-    interests: trim(draft.interests, true),
+    contactIntro: trim(draft.contactIntro, true),
     contacts: draft.contacts
       .map(({ label, url }) => ({ label: label.trim(), url: url.trim() }))
       .filter(contact => contact.label || contact.url)
@@ -144,7 +141,7 @@ export function ProfileEditor({ locale, initialProfile }: { locale: Locale; init
               <textarea
                 className="form-textarea profile-markdown"
                 lang={language}
-                rows={field.key === 'bio' ? 5 : 6}
+                rows={5}
                 maxLength={10000}
                 value={draft[field.key][language] ?? ''}
                 onChange={event => setText(field.key, language, event.target.value)}
@@ -154,6 +151,33 @@ export function ProfileEditor({ locale, initialProfile }: { locale: Locale; init
           ))}
         </div>
       ))}
+      <div className="pair-grid">
+        {locales.map(language => (
+          <label
+            className="field"
+            key={language}
+          >
+            {t[INTRO_FIELD.label]} · {t[LANGUAGE_LABELS[language]]}
+            <textarea
+              className="form-textarea"
+              lang={language}
+              rows={5}
+              maxLength={2000}
+              placeholder={copy[language].contactDefaultIntro}
+              value={draft.contactIntro[language] ?? ''}
+              onChange={event => setText(INTRO_FIELD.key, language, event.target.value)}
+              readOnly={isSaving}
+              aria-describedby="profile-contact-intro-hint"
+            />
+          </label>
+        ))}
+      </div>
+      <p
+        id="profile-contact-intro-hint"
+        className="image-upload-status profile-intro-hint"
+      >
+        {t.profileContactIntroHint}
+      </p>
       <fieldset
         className="profile-contacts"
         disabled={isSaving}
@@ -185,8 +209,9 @@ export function ProfileEditor({ locale, initialProfile }: { locale: Locale; init
               <input
                 className="form-input"
                 type="text"
-                inputMode="url"
-                placeholder="https://"
+                maxLength={CONTACT_VALUE_MAX}
+                placeholder="me@example.com / github.com/me"
+                aria-invalid={contact.url.trim() !== '' && !isSafeContactValue(contact.url)}
                 value={contact.url}
                 onChange={event =>
                   setContacts(contacts =>
