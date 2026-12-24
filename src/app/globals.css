@@ -2365,8 +2365,19 @@ body {
   font-weight: 600;
   line-height: 1.25;
 }
+/* The card has a fixed height, so long titles and summaries are cut to whole lines. */
+.coverflow-title,
+.coverflow-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.coverflow-title {
+  -webkit-line-clamp: 2;
+}
 .coverflow-summary {
   font-size: 0.9375rem;
+  -webkit-line-clamp: 3;
 }
 .coverflow-excerpt {
   color: var(--muted);
