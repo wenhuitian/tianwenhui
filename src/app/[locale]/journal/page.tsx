@@ -4,17 +4,17 @@ import { EntryCard } from '@/components/ContentCard'
 import { listEntries } from '@/lib/db'
 import { copy, isLocale } from '@/lib/i18n'
 
-type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ kind?: string; tag?: string; q?: string }> }
+type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ kind?: string; tag?: string }> }
 export default async function Journal({ params, searchParams }: Props) {
   const { locale } = await params
   if (!isLocale(locale)) notFound()
   const t = copy[locale]
-  const { kind, tag, q } = await searchParams
+  const { kind, tag } = await searchParams
   let entries: Awaited<ReturnType<typeof listEntries>> = []
   let all: Awaited<ReturnType<typeof listEntries>> = []
   if (process.env.MONGODB_URI)
     try {
-      ;[entries, all] = await Promise.all([listEntries({ kind, tag, query: q }), listEntries()])
+      ;[entries, all] = await Promise.all([listEntries({ kind, tag }), listEntries()])
     } catch {
       /* Database unavailable */
     }
@@ -25,7 +25,6 @@ export default async function Journal({ params, searchParams }: Props) {
     const query = new URLSearchParams()
     if (nextKind && nextKind !== 'all') query.set('kind', nextKind)
     if (nextTag) query.set('tag', nextTag)
-    if (q) query.set('q', q)
     return `/${locale}/journal${query.size ? `?${query}` : ''}`
   }
   return (
@@ -46,24 +45,6 @@ export default async function Journal({ params, searchParams }: Props) {
             </Link>
           ))}
         </div>
-        <form
-          className="search-form"
-          action={`/${locale}/journal`}
-        >
-          <input
-            type="hidden"
-            name="kind"
-            value={kind || ''}
-          />
-          <input
-            type="search"
-            name="q"
-            defaultValue={q || ''}
-            placeholder={t.search}
-            aria-label={t.search}
-          />
-          <button type="submit">{t.searchButton}</button>
-        </form>
       </div>
       {tags.length > 0 && (
         <div className="filter-tags">
@@ -76,7 +57,7 @@ export default async function Journal({ params, searchParams }: Props) {
               #{item}
             </Link>
           ))}
-          {(kind || tag || q) && <Link href={`/${locale}/journal`}>{t.clear}</Link>}
+          {(kind || tag) && <Link href={`/${locale}/journal`}>{t.clear}</Link>}
         </div>
       )}
       <div className="entry-grid">
@@ -90,7 +71,7 @@ export default async function Journal({ params, searchParams }: Props) {
         {!entries.length && (
           <div className="empty-state">
             <h3>{t.empty}</h3>
-            {(kind || tag || q) && (
+            {(kind || tag) && (
               <Link
                 className="text-link"
                 href={`/${locale}/journal`}

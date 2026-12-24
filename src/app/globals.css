@@ -1106,30 +1106,6 @@ a.latest-card-title:hover {
   background: var(--accent);
   color: var(--accent-ink);
 }
-.search-form {
-  display: flex;
-  gap: 8px;
-}
-.search-form input {
-  width: min(56vw, 260px);
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface);
-}
-.search-form button {
-  min-height: 40px;
-  padding: 0 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.search-form button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .filter-tags {
   display: flex;
   flex-wrap: wrap;
@@ -2812,13 +2788,6 @@ body {
     padding: 20px 0 0;
     border-left: 0;
     border-top: 1px solid var(--line);
-  }
-  .search-form {
-    width: 100%;
-  }
-  .search-form input {
-    flex: 1;
-    width: auto;
   }
   .footer-inner {
     flex-wrap: wrap;
