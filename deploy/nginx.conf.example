@@ -1,37 +1,47 @@
-# Nginx site for the personal archive. Replace example.com with your domain, then:
+# Nginx site for the personal archive, as running on the production server (nginx 1.24, Ubuntu 24.04).
 #   sudo cp deploy/nginx.conf.example /etc/nginx/sites-available/personal-archive
 #   sudo ln -s /etc/nginx/sites-available/personal-archive /etc/nginx/sites-enabled/
 #   sudo nginx -t && sudo systemctl reload nginx
-# Certificates: use the free Aliyun SSL certificate, or run `sudo certbot --nginx -d example.com -d www.example.com`.
+# Certificate (first time; port 80 must already serve /.well-known/acme-challenge/ from /var/www/html):
+#   sudo certbot certonly --webroot -w /var/www/html -d wwenhui.me -d www.wwenhui.me
+# certbot.timer renews it; /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh reloads Nginx afterwards.
+# nginx 1.24 needs `listen 443 ssl http2;` (the `http2 on;` directive only exists from 1.25.1).
 
+# Plain HTTP (domain or bare IP): keep the ACME path, send everything else to https://wwenhui.me.
 server {
-  listen 80;
-  listen [::]:80;
-  server_name example.com www.example.com;
-  # certbot uses this path for renewals.
+  listen 80 default_server;
+  listen [::]:80 default_server;
+  server_name wwenhui.me www.wwenhui.me _;
   location /.well-known/acme-challenge/ { root /var/www/html; }
-  location / { return 301 https://example.com$request_uri; }
+  location / { return 301 https://wwenhui.me$request_uri; }
+}
+
+# HTTPS requests for unknown names (e.g. https://114.55.74.67) are refused.
+server {
+  listen 443 ssl default_server;
+  listen [::]:443 ssl default_server;
+  ssl_reject_handshake on;
 }
 
 server {
-  listen 443 ssl;
-  listen [::]:443 ssl;
-  http2 on;
-  server_name www.example.com;
-  ssl_certificate     /etc/nginx/ssl/example.com.pem;
-  ssl_certificate_key /etc/nginx/ssl/example.com.key;
-  return 301 https://example.com$request_uri;
+  listen 443 ssl http2;
+  listen [::]:443 ssl http2;
+  server_name www.wwenhui.me;
+  ssl_certificate     /etc/letsencrypt/live/wwenhui.me/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/wwenhui.me/privkey.pem;
+  return 301 https://wwenhui.me$request_uri;
 }
 
 server {
-  listen 443 ssl;
-  listen [::]:443 ssl;
-  http2 on;
-  server_name example.com;
+  listen 443 ssl http2;
+  listen [::]:443 ssl http2;
+  server_name wwenhui.me;
 
-  ssl_certificate     /etc/nginx/ssl/example.com.pem;
-  ssl_certificate_key /etc/nginx/ssl/example.com.key;
+  ssl_certificate     /etc/letsencrypt/live/wwenhui.me/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/wwenhui.me/privkey.pem;
   ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_session_cache shared:SSL:10m;
+  ssl_session_timeout 1d;
 
   # Form posts only carry text; images go straight from the browser to Cloudinary.
   client_max_body_size 2m;
@@ -42,7 +52,6 @@ server {
   add_header Strict-Transport-Security "max-age=31536000" always;
   add_header X-Content-Type-Options nosniff always;
 
-  # Hashed build assets never change, so browsers may cache them for a year.
   location /_next/static/ {
     proxy_pass http://127.0.0.1:3000;
     add_header Cache-Control "public, max-age=31536000, immutable";
@@ -56,5 +65,6 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_read_timeout 60s;
   }
 }
