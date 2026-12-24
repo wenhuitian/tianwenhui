@@ -20,13 +20,17 @@ import { WRITABLE_KINDS, SECTION_LABELS } from '@/lib/sections'
 
 // Markdown shown as one plain line: the hero biography and project card excerpts.
 function plainText(markdown: string) {
-  return markdown
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~]+/g, '')
-    .replace(/^\s*(?:[#>|]+|[-+]\s|\d+\.\s)/gm, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return (
+    markdown
+      // Headings ("## About") read as noise in a short excerpt, so they are dropped.
+      .replace(/^\s*#{1,6}\s.*$/gm, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~]+/g, '')
+      .replace(/^\s*(?:[#>|]+|[-+]\s|\d+\.\s)/gm, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
 }
 
 function formatDate(value: string, locale: Locale) {
@@ -73,7 +77,9 @@ function experienceRail(experience: ExperienceInput, locale: Locale) {
 // The middle card opens the project's first web link in a new tab, or its page here when it has none.
 function coverflowCards(projects: Project[], locale: Locale): CoverflowCard[] {
   return projects.map(project => {
-    const link = project.links.find(value => /^https?:\/\//.test(value))
+    const body = localize(project.body, locale).text
+    // A project with a write-up opens its own page (links are listed there); one without goes straight to its link.
+    const link = body.trim() ? undefined : project.links.find(value => /^https?:\/\//.test(value))
     const title = localize(project.title, locale).text
     return {
       key: project.id,
@@ -84,7 +90,7 @@ function coverflowCards(projects: Project[], locale: Locale): CoverflowCard[] {
       tags: project.tags,
       title,
       summary: localize(project.summary, locale).text,
-      excerpt: plainText(localize(project.body, locale).text).slice(0, 160)
+      excerpt: plainText(body).slice(0, 160)
     }
   })
 }
