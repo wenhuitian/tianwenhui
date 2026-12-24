@@ -5,12 +5,11 @@ import {
   getPhotoWall,
   getProfile,
   listEntries,
-  listGuestNotes,
   listMonthEntries,
   listProjects
 } from './db'
 import { DIAL_MONTHS, lastMonths, monthStart, type MonthEntry } from './month-dial'
-import type { Entry, ExperienceInput, GuestNote, PhotoWallInput, ProfileInput, Project } from './schema'
+import type { Entry, ExperienceInput, PhotoWallInput, ProfileInput, Project } from './schema'
 
 export type PublicData = {
   profile: ProfileInput | null
@@ -18,7 +17,6 @@ export type PublicData = {
   projects: Project[]
   photoWall: PhotoWallInput | null
   counts: Partial<Record<Entry['kind'], number>>
-  guestNotes: GuestNote[]
   monthEntries: MonthEntry[]
   experience: ExperienceInput
   isUnavailable: boolean
@@ -30,7 +28,6 @@ const EMPTY: Omit<PublicData, 'isUnavailable'> = {
   projects: [],
   photoWall: null,
   counts: {},
-  guestNotes: [],
   monthEntries: [],
   experience: { items: [], more: { enabled: false, description: {} } }
 }
@@ -39,18 +36,16 @@ export async function publicData(): Promise<PublicData> {
   if (!process.env.MONGODB_URI) return { ...EMPTY, isUnavailable: false }
   try {
     const [first] = lastMonths(new Date(), DIAL_MONTHS)
-    const [profile, entries, projects, photoWall, counts, guestNotes, monthEntries, experience] = await Promise.all([
+    const [profile, entries, projects, photoWall, counts, monthEntries, experience] = await Promise.all([
       getProfile(),
       listEntries({ limit: 24 }),
       listProjects(),
       getPhotoWall(),
       countPublishedEntries(),
-      // A missing or unreadable note collection should not take the homepage down.
-      listGuestNotes().catch(() => []),
       listMonthEntries(monthStart(first.year, first.month)),
       getExperience()
     ])
-    return { profile, entries, projects, photoWall, counts, guestNotes, monthEntries, experience, isUnavailable: false }
+    return { profile, entries, projects, photoWall, counts, monthEntries, experience, isUnavailable: false }
   } catch (error) {
     console.error('Public content unavailable', error)
     return { ...EMPTY, isUnavailable: true }

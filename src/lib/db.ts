@@ -7,7 +7,6 @@ import {
   type EntrySummary,
   type ExperienceInput,
   type GuestNote,
-  type GuestNoteInput,
   type PhotoWallInput,
   type ProfileInput,
   type Project,
@@ -254,16 +253,6 @@ function toGuestNote(row: Document): GuestNote {
     createdAt: row.createdAt?.toISOString?.() ?? ''
   }
 }
-export async function listGuestNotes(limit = 40): Promise<GuestNote[]> {
-  const rows = await (
-    await collection('guest_notes')
-  )
-    .find({ status: 'approved' }, { projection: { ipHash: 0 } })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .toArray()
-  return rows.map(toGuestNote)
-}
 // Owner view: notes waiting for review first, newest first inside each group.
 export async function listOwnerGuestNotes(): Promise<GuestNote[]> {
   const rows = await (
@@ -278,35 +267,10 @@ export async function listOwnerGuestNotes(): Promise<GuestNote[]> {
 export async function countPendingGuestNotes() {
   return (await collection('guest_notes')).countDocuments({ status: 'pending' })
 }
-export async function insertGuestNote(note: GuestNoteInput, ipHash: string) {
-  await (await collection('guest_notes')).insertOne({ ...note, status: 'pending', ipHash, createdAt: new Date() })
-}
 export async function setGuestNoteStatus(recordId: string, status: GuestNote['status']) {
   const objectId = id(recordId)
   if (!objectId) return false
   return (await (await collection('guest_notes')).updateOne({ _id: objectId }, { $set: { status } })).matchedCount > 0
-}
-// Counts note submissions per visitor in a rolling window, the same way sign-in attempts are counted.
-export async function takeNoteAttempt(key: string, limit: number, windowMs: number) {
-  const now = new Date()
-  const withinWindow = { $gt: ['$expiresAt', now] }
-  const attempt = await (
-    await database()
-  )
-    .collection<{ _id: string; expiresAt: Date; count: number }>('note_attempts')
-    .findOneAndUpdate(
-      { _id: key },
-      [
-        {
-          $set: {
-            expiresAt: { $cond: [withinWindow, '$expiresAt', new Date(now.getTime() + windowMs)] },
-            count: { $cond: [withinWindow, { $min: [{ $add: ['$count', 1] }, limit + 1] }, 1] }
-          }
-        }
-      ],
-      { upsert: true, returnDocument: 'after' }
-    )
-  return Boolean(attempt && attempt.count <= limit)
 }
 
 // Published entries since a date that may carry a picture (a cover or an image in the body), for the month dial.

@@ -4,7 +4,6 @@ import { ArrowUpRight } from 'lucide-react'
 import { ContactPanel } from '@/components/ContactPanel'
 import { DocumentShelf, type ShelfDocument, type ShelfFilter } from '@/components/DocumentShelf'
 import { ExperienceRail, type RailEntry } from '@/components/ExperienceRail'
-import { GuestWall } from '@/components/GuestWall'
 import { Markdown } from '@/components/Markdown'
 import { MonthDial } from '@/components/MonthDial'
 import { PhotoTrail } from '@/components/PhotoTrail'
@@ -115,8 +114,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const { locale } = await params
   if (!isLocale(locale)) notFound()
   const t = copy[locale]
-  const { profile, entries, projects, photoWall, counts, guestNotes, monthEntries, experience, isUnavailable } =
-    await publicData()
+  const { profile, entries, projects, photoWall, counts, monthEntries, experience, isUnavailable } = await publicData()
   const name = localize(profile?.name, locale).text
   const headline = localize(profile?.headline, locale).text
   const bio = plainText(localize(profile?.bio, locale).text)
@@ -300,22 +298,6 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
 
       <section
         className="home-band"
-        id="guestbook"
-      >
-        <div className="band-heading">
-          <div>
-            <h2>{t.noteWallTitle}</h2>
-            <p className="section-intro">{t.noteWallIntro}</p>
-          </div>
-        </div>
-        <GuestWall
-          locale={locale}
-          notes={guestNotes}
-        />
-      </section>
-
-      <section
-        className="home-band"
         id="contact"
         aria-labelledby="contact-title"
       >
@@ -327,7 +309,6 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           headline={headline}
           intro={localize(profile?.contactIntro, locale).text}
           contacts={profile?.contacts ?? []}
-          noteHref="#guestbook"
         />
       </section>
     </>

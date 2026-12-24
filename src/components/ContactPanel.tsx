@@ -11,7 +11,6 @@ import {
   Mail,
   MessageCircle,
   Phone,
-  StickyNote,
   Twitter,
   type LucideIcon
 } from 'lucide-react'
@@ -59,14 +58,12 @@ export function ContactPanel({
   locale,
   headline,
   intro,
-  contacts,
-  noteHref
+  contacts
 }: {
   locale: Locale
   headline: string
   intro: string
   contacts: PanelContact[]
-  noteHref: string
 }) {
   const t = copy[locale]
   const [copied, setCopied] = useState('')
@@ -115,16 +112,6 @@ export function ContactPanel({
             {paragraph}
           </p>
         ))}
-        <a
-          className="button-primary contact-cta"
-          href={noteHref}
-        >
-          <StickyNote
-            size={17}
-            aria-hidden="true"
-          />
-          {t.contactLeaveNote}
-        </a>
       </div>
       <div className="contact-card contact-channels">
         <p className="contact-channels-label">{t.contactChannels}</p>

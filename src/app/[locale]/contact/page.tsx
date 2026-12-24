@@ -25,7 +25,6 @@ export default async function Contact({ params }: { params: Promise<{ locale: st
           headline={localize(profile?.headline, locale).text}
           intro={localize(profile?.contactIntro, locale).text}
           contacts={profile?.contacts ?? []}
-          noteHref={`/${locale}#guestbook`}
         />
       </div>
     </>

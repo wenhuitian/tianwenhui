@@ -312,7 +312,6 @@ button:disabled {
 .latest-card-label,
 .latest-card-meta,
 .detail-meta,
-.guest-note-meta,
 .footer-inner,
 .contact-channels-label,
 .contact-pill {
@@ -1999,180 +1998,6 @@ body {
   font-size: 0.75rem;
 }
 
-/* Note wall. Notes are paper, so they keep their colours in both themes. */
-.guest-wall {
-  display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(280px, 4fr);
-  gap: clamp(28px, 5vw, 64px);
-  align-items: start;
-}
-.guest-notes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-  gap: 22px 18px;
-  list-style: none;
-}
-.guest-note {
-  position: relative;
-  min-height: 150px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 22px 18px 14px;
-  background: var(--note);
-  color: #1c1f24;
-  box-shadow:
-    0 1px 1px rgba(0, 0, 0, 0.08),
-    0 14px 24px -16px rgba(0, 0, 0, 0.45);
-  rotate: var(--tilt);
-  transition:
-    rotate 0.25s var(--ease-out),
-    translate 0.25s var(--ease-out),
-    box-shadow 0.25s;
-}
-.guest-note::before {
-  content: '';
-  position: absolute;
-  top: -9px;
-  left: 50%;
-  width: 54px;
-  height: 18px;
-  translate: -50% 0;
-  rotate: calc(var(--tilt) * -1.5);
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-.guest-note:hover {
-  rotate: 0deg;
-  translate: 0 -4px;
-  box-shadow:
-    0 1px 1px rgba(0, 0, 0, 0.08),
-    0 22px 32px -18px rgba(0, 0, 0, 0.5);
-}
-.guest-note.is-yellow,
-.guest-color.is-yellow,
-.note-review-swatch.is-yellow {
-  --note: #fff1a6;
-}
-.guest-note.is-pink,
-.guest-color.is-pink,
-.note-review-swatch.is-pink {
-  --note: #ffd5dc;
-}
-.guest-note.is-blue,
-.guest-color.is-blue,
-.note-review-swatch.is-blue {
-  --note: #cfe6ff;
-}
-.guest-note.is-green,
-.guest-color.is-green,
-.note-review-swatch.is-green {
-  --note: #d3f2cd;
-}
-.guest-note.is-mine {
-  outline: 2px dashed rgba(28, 31, 36, 0.35);
-  outline-offset: -6px;
-}
-.guest-note-message {
-  font-size: 1rem;
-  line-height: 1.6;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.guest-note-meta {
-  color: rgba(28, 31, 36, 0.6);
-  font-size: 0.75rem;
-}
-.guest-note-badge {
-  position: absolute;
-  right: 10px;
-  bottom: -10px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #1c1f24;
-  color: #fff;
-  font-size: 0.6875rem;
-}
-.guest-form {
-  position: sticky;
-  top: calc(var(--header-height) + 24px);
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-}
-.guest-form h3 {
-  margin-bottom: 18px;
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  font-weight: 600;
-}
-.guest-form small {
-  align-self: flex-end;
-}
-.guest-colors {
-  display: flex;
-  gap: 10px;
-  margin: 0 0 18px;
-  padding: 0;
-  border: 0;
-}
-.guest-colors legend {
-  margin-bottom: 8px;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.guest-color {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 50%;
-  background: var(--note);
-  cursor: pointer;
-}
-.guest-color input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.guest-color:has(input:checked) {
-  box-shadow:
-    0 0 0 3px var(--surface),
-    0 0 0 5px var(--accent);
-}
-.guest-color:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 6px;
-}
-.guest-trap {
-  position: absolute;
-  left: -10000px;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-.guest-form .button-primary {
-  width: 100%;
-  margin-top: 4px;
-}
-.guest-form-sent {
-  margin-bottom: 12px;
-  color: var(--ok);
-  font-size: 0.875rem;
-}
-.guest-form .error {
-  margin-bottom: 12px;
-}
-.guest-form-note {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
 .note-review-group {
   margin-bottom: 36px;
 }
@@ -2702,14 +2527,6 @@ body {
   color: var(--muted);
   font-size: 0.9375rem;
 }
-.contact-cta {
-  margin-top: auto;
-  transform: translateY(0);
-}
-.contact-note + .contact-cta,
-.contact-lead + .contact-cta {
-  margin-top: 30px;
-}
 .contact-channels-label {
   margin-bottom: 16px;
   color: var(--muted);
@@ -2834,12 +2651,8 @@ body {
   .note-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .guest-wall,
   .contact-panel {
     grid-template-columns: 1fr;
-  }
-  .guest-form {
-    position: static;
   }
   .wall-editor {
     grid-template-columns: 180px minmax(0, 1fr);
@@ -2942,9 +2755,6 @@ body {
   }
   .contact-lead {
     font-size: 1.0625rem;
-  }
-  .guest-notes {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
   .dial-stage {
     order: -1;

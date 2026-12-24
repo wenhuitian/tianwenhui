@@ -19,8 +19,6 @@ const PERCHES = [
   '.coverflow-card.is-center',
   '.dial-controls',
   '.note-card',
-  '.guest-note',
-  '.guest-form',
   '.content-card',
   '.contact-card',
   '.contact-tile',
