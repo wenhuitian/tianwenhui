@@ -282,14 +282,9 @@ button:disabled {
   justify-content: space-between;
   gap: 20px;
 }
-.footer-inner nav {
-  display: flex;
-  gap: 22px;
-}
 .footer-inner .buddy-toggle {
   margin-left: auto;
 }
-.footer-inner a:hover,
 .footer-filings a:hover {
   color: var(--ink);
 }

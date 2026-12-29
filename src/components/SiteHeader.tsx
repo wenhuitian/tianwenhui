@@ -185,6 +185,7 @@ export function SiteHeader({ locale, name, sections }: { locale: Locale; name?: 
           <Link
             className="language-switch"
             href={otherPath}
+            scroll={false}
             lang={other === 'en' ? 'en' : 'zh-CN'}
             aria-label={other === 'en' ? 'Switch to English' : '切换为中文'}
           >
